@@ -58,6 +58,7 @@ nav button{flex:1}
 </nav>
 <dialog id="m"></dialog>
 <dialog id="q"></dialog>
+<dialog id="r"></dialog>
 <div id="sc"><video id="vid" playsinline muted></video><p>Apunta al código de barras</p><button class="btn s" onclick="stopScan()">Cancelar</button></div>
 
 <script>
@@ -206,11 +207,14 @@ function sdet(id){
   <div class="row"><div><label>Teléfono</label><input type="tel" inputmode="tel" value="${esc(s.phone||'')}" onchange="sset('${id}','phone',this.value)"></div><div><label>Fecha de pago</label><input type="date" value="${s.due||''}" onchange="sset('${id}','due',this.value)"></div></div>
   <div class="row" style="margin:8px 0 12px"><button class="btn s full" onclick="remind('${id}','wa')">📲 Recordar por WhatsApp</button><button class="btn s full" onclick="remind('${id}','sms')">💬 SMS</button></div>
   <b>Productos (cada uno por separado)</b>
-  ${s.items.map((i,n)=>`<div class="li"><span>${esc(i.name)}<br><small>Cód: ${esc(i.code)}</small></span><span>${money(i.price)} <button onclick="irm('${id}',${n})">×</button></span></div>`).join('')||'<div class="empty">Sin productos</div>'}
+  ${s.items.map((i,n)=>`<div class="li"><span>${esc(i.name)}${i.code?`<br><small>Cód: ${esc(i.code)}</small>`:''}</span><span>${money(i.price)} <button onclick="irm('${id}',${n})">×</button></span></div>`).join('')||'<div class="empty">Sin productos</div>'}
   <div class="row" style="margin-top:8px"><input id="ic" placeholder="Código del producto"><button class="btn s" onclick="scan(c=>{$('#ic').value=c;$('#m').showModal()})">📷</button><button class="btn" onclick="iadd('${id}')">Agregar</button></div>
+  <label>O agrega una deuda anterior (sin producto)</label>
+  <input id="dc" placeholder="Concepto (ej: Deuda anterior)">
+  <div class="row" style="margin-top:8px"><input id="dv" type="number" min="0" inputmode="decimal" placeholder="Valor que debe"><button class="btn" onclick="dadd('${id}')">Agregar</button></div>
   <div class="calc">Total: <b>${money(total(s))}</b> · Abonado: <b>${money(pagado(s))}</b><br>${saldo(s)<0?'A favor del cliente':'Saldo'}: <b style="color:${saldo(s)>0?'var(--er)':'var(--ok)'}">${money(Math.abs(saldo(s)))}</b></div>
   <b style="display:block;margin-top:12px">Abonos</b>
-  ${s.pays.map((x,n)=>`<div class="li"><span>${x.d}</span><span>${money(x.a)} <button onclick="adel('${id}',${n})">×</button></span></div>`).join('')||'<small>Sin abonos</small>'}
+  ${s.pays.map((x,n)=>`<div class="li"><span>${x.d}</span><span>${money(x.a)} <button style="color:var(--pd);font-size:16px" onclick="rAbono('${id}',${n})">🧾</button><button onclick="adel('${id}',${n})">×</button></span></div>`).join('')||'<small>Sin abonos</small>'}
   <div class="row" style="margin-top:8px"><input id="ab" type="number" min="0" inputmode="decimal" placeholder="Valor del abono"><button class="btn" onclick="aadd('${id}')">Abonar</button></div>
   <div class="row" style="margin-top:14px">
   ${saldo(s)<=0&&s.items.length?`<button class="btn full" onclick="sdone('${id}')">Entregar y cerrar</button>`:''}
@@ -224,6 +228,11 @@ function iadd(id){
   if(p.stock<1)return alert('Sin stock.');
   p.stock--;s.items.push({code:p.code,name:p.name,price:p.price,cost:p.cost});save();sdet(id);render();
 }
+function dadd(id){
+  const s=D.s.find(x=>x.id==id),c=$('#dc').value.trim()||'Deuda anterior',v=+$('#dv').value;
+  if(!(v>0))return alert('Escribe el valor que debe.');
+  s.items.push({code:'',name:c,price:v,cost:0});save();sdet(id);render();
+}
 function irm(id,n){
   const s=D.s.find(x=>x.id==id),it=s.items[n];
   if(total(s)-it.price<pagado(s))return alert('No puedes quitar este producto: ya hay abonos por '+money(pagado(s))+' y el total quedaría en '+money(total(s)-it.price)+'. Primero elimina o corrige un abono.');
@@ -235,12 +244,12 @@ function aadd(id){
   const s=D.s.find(x=>x.id==id),a=+$('#ab').value;
   if(!(a>0))return;
   if(a>saldo(s))return alert('El abono supera el saldo.');
-  s.pays.push({d:new Date().toLocaleDateString('es-CO'),iso:today(),a});save();sdet(id);render();
+  s.pays.push({d:new Date().toLocaleDateString('es-CO'),iso:today(),a});save();sdet(id);render();showR(rcptAbono(s,s.pays.length-1));
 }
 function sdone(id){
   const s=D.s.find(x=>x.id==id);
-  D.v.push({id:uid(),date:today(),cust:s.name,method:'Separado',pays:s.pays,items:s.items.map(i=>({code:i.code,name:i.name,price:i.price,cost:i.cost??(D.p.find(p=>p.code==i.code)||{}).cost??0,qty:1}))});
-  D.s=D.s.filter(x=>x.id!=id);save();$('#m').close();render();
+  const v={id:uid(),date:today(),cust:s.name,method:'Separado',pays:s.pays,items:s.items.map(i=>({code:i.code,name:i.name,price:i.price,cost:i.cost??(D.p.find(p=>p.code==i.code)||{}).cost??0,qty:1}))};D.v.push(v);
+  D.s=D.s.filter(x=>x.id!=id);save();$('#m').close();render();showR(rcptVenta(v));
 }
 function scancel(id){
   const s=D.s.find(x=>x.id==id);if(!s)return;
@@ -254,7 +263,8 @@ function scancel2(id){
 
 /* ---------- UTIL ---------- */
 const today=()=>new Date().toLocaleDateString('sv-SE');
-const inP=(d,per)=>per=='todo'||(per=='hoy'?d==today():d.slice(0,7)==today().slice(0,7));
+const inP=(d,per)=>per=='todo'||(per=='hoy'?d==today():d.slice(0,7)==(per=='mes'?today().slice(0,7):per));
+const prevMonth=()=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return d.toLocaleDateString('sv-SE').slice(0,7)};
 const vtot=v=>v.items.reduce((a,i)=>a+i.price*i.qty,0);
 const vcost=v=>v.items.reduce((a,i)=>a+(i.cost||0)*i.qty,0);
 const dl=id=>`<datalist id="${id}">${D.p.map(p=>`<option value="${esc(p.code)}">${esc(p.name)}</option>`).join('')}</datalist>`;
@@ -294,7 +304,7 @@ function sell(){
   <div class="calc">Total: <b style="font-size:18px">${money(t)}</b></div>
   <button class="btn full" style="margin-top:10px" onclick="vdone()">Registrar venta</button>
   <h3>Ingresos de hoy · ${money(hoy.reduce((a,m)=>a+m.a,0))}</h3>
-  ${hoy.map(m=>`<div class="li"><span>${esc(m.t)}<br><small>${esc(m.sub)}</small></span><span>${money(m.a)}${m.id?` <button onclick="vdel('${m.id}')">×</button>`:''}</span></div>`).join('')||'<small>Sin ingresos hoy.</small>'}`;
+  ${hoy.map(m=>`<div class="li"><span>${esc(m.t)}<br><small>${esc(m.sub)}</small></span><span>${money(m.a)}${m.id?` <button style="color:var(--pd);font-size:16px" onclick="rVenta('${m.id}')">🧾</button><button onclick="vdel('${m.id}')">×</button>`:''}</span></div>`).join('')||'<small>Sin ingresos hoy.</small>'}`;
 }
 function movHoy(){
   const t=today(),L=[];
@@ -321,8 +331,8 @@ function cq(n,d){const i=cart[n],p=D.p.find(x=>x.code==i.code);
 function vdone(){
   if(!cart.length)return alert('Agrega al menos un producto.');
   cart.forEach(i=>{const p=D.p.find(x=>x.code==i.code);if(p)p.stock-=i.qty});
-  D.v.push({id:uid(),date:today(),cust:vcust.trim(),method:vmeth,items:cart});
-  cart=[];vcust='';save();render();
+  const v={id:uid(),date:today(),cust:vcust.trim(),method:vmeth,items:cart};D.v.push(v);
+  cart=[];vcust='';save();render();showR(rcptVenta(v));
 }
 function vdel(id){ask('¿Anular esta venta? Los productos vuelven al inventario.',()=>vdel2(id),'Sí, anular')}
 function vdel2(id){
@@ -355,8 +365,8 @@ function csave(){
 let sub='',per='mes';
 function mas(){
   if(!sub)return `<h3 style="margin-top:0">Más opciones</h3><div class="cats" style="grid-template-columns:repeat(2,1fr)">
-  ${[['c','👥','Clientes'],['pr','🚚','Proveedores'],['g','💸','Gastos'],['i','📊','Informe']].map(([k,e,n])=>`<div class="cat" onclick="sub='${k}';render()"><i>${e}</i>${n}</div>`).join('')}</div>`;
-  return `<button class="back" onclick="sub='';render()">← Volver</button>`+(sub=='c'?vPeople('c','Clientes'):sub=='pr'?vPeople('pr','Proveedores'):sub=='g'?vGastos():vInforme());
+  ${[['c','👥','Clientes'],['pr','🚚','Proveedores'],['g','💸','Gastos'],['i','📊','Informe'],['b','💾','Copia de seguridad']].map(([k,e,n])=>`<div class="cat" onclick="sub='${k}';render()"><i>${e}</i>${n}</div>`).join('')}</div>`;
+  return `<button class="back" onclick="sub='';render()">← Volver</button>`+(sub=='c'?vPeople('c','Clientes'):sub=='pr'?vPeople('pr','Proveedores'):sub=='g'?vGastos():sub=='b'?vBackup():vInforme());
 }
 function vPeople(k,title){
   return `<div class="row" style="justify-content:space-between"><h3 style="margin:0">${title}</h3><button class="btn" onclick="pep('${k}')">+ Nuevo</button></div>
@@ -398,7 +408,8 @@ function gdel(id){ask('¿Eliminar este gasto?',()=>{D.g=D.g.filter(x=>x.id!=id);
 function vInforme(){
   const r=rep(per),cob=D.s.reduce((a,s)=>a+deuda(s),0);
   return `<h3 style="margin-top:0">Informe</h3>
-  <div class="row">${[['hoy','Hoy'],['mes','Este mes'],['todo','Todo']].map(([k,n])=>`<button class="btn ${per==k?'':'s'} full" onclick="per='${k}';render()">${n}</button>`).join('')}</div>
+  <div class="row" style="flex-wrap:wrap">${[['hoy','Hoy'],['mes','Este mes'],[prevMonth(),'Mes pasado'],['todo','Todo']].map(([k,n])=>`<button class="btn ${per==k?'':'s'} full" style="padding:10px 8px;font-size:14px" onclick="per='${k}';render()">${n}</button>`).join('')}</div>
+  <label>Ver otro mes</label><input type="month" value="${/^\d/.test(per)?per:''}" onchange="per=this.value||'mes';render()">
   <div class="stats" style="margin-top:12px">
   <div class="st"><small>Vendido (ventas + abonos)</small><b>${money(r.ventas)}</b></div>
   <div class="st"><small>Costo de lo vendido</small><b>${money(r.costo)}</b></div>
@@ -436,6 +447,73 @@ function remind(id,via){
 }
 function sset(id,k,v){D.s.find(x=>x.id==id)[k]=v.trim();save();render()}
 function fillPh(){const c=D.c.find(x=>x.name==$('#sn').value.trim());if(c&&c.phone)$('#sp').value=c.phone}
+
+/* ---------- COMPROBANTES ---------- */
+let _r=null;
+const waNum=ph=>{ph=(ph||'').replace(/\D/g,'');return ph.length==10?'57'+ph:ph};
+function rno(o){if(!o.no){D.cn=(D.cn||0)+1;o.no=D.cn;save()}return String(o.no).padStart(4,'0')}
+function rcptVenta(v){
+  const sep=v.method=='Separado'&&v.pays;
+  const rows=[['Total',money(vtot(v))]];
+  if(sep){v.pays.forEach(x=>rows.push(['Abono '+fmt(pdate(x)),money(x.a)]));rows.push(['Saldo',money(0)])}
+  else rows.push(['Forma de pago',v.method]);
+  const c=D.c.find(x=>x.name==v.cust);
+  return {title:sep?'Comprobante de entrega':'Comprobante de venta',no:rno(v),date:fmt(v.date),cust:v.cust,phone:c&&c.phone,
+    lines:v.items.map(i=>[i.name+(i.qty>1?' x'+i.qty:''),i.price*i.qty]),rows};
+}
+function rcptAbono(s,n){
+  const x=s.pays[n],ab=s.pays.slice(0,n+1).reduce((a,p)=>a+p.a,0);
+  return {title:'Comprobante de abono',no:rno(x),date:fmt(pdate(x)),cust:s.name,phone:s.phone,
+    lines:s.items.map(i=>[i.name,i.price]),
+    rows:[['Total del separado',money(total(s))],['Este abono',money(x.a)],['Abonado hasta hoy',money(ab)],['Saldo pendiente',money(Math.max(0,total(s)-ab))]]};
+}
+function rtext(r){
+  return ['🪷 ROLI',r.title+' No. '+r.no,'Fecha: '+r.date,r.cust?'Cliente: '+r.cust:null,'------------------',
+    ...r.lines.map(l=>l[0]+': '+money(l[1])),'------------------',...r.rows.map(x=>x[0]+': '+x[1]),'','¡Gracias por tu compra!'].filter(x=>x!==null).join('\n');
+}
+function showR(r){
+  _r=r;
+  const hr='<hr style="border:0;border-top:1px dashed #bbb;margin:8px 0">';
+  $('#r').innerHTML=`<div style="font-size:14px">
+   <div style="text-align:center"><b style="font-size:22px;color:var(--pd)">🪷 ROLI</b><br>${esc(r.title)} No. ${r.no}<br><small>${r.date}</small></div>
+   ${r.cust?`<p style="margin:10px 0 0">Cliente: <b>${esc(r.cust)}</b></p>`:''}${hr}
+   ${r.lines.map(l=>`<div class="li" style="border:0;padding:3px 0"><span>${esc(l[0])}</span><span>${money(l[1])}</span></div>`).join('')}${hr}
+   ${r.rows.map(x=>`<div class="li" style="border:0;padding:3px 0"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}
+   <p style="text-align:center;margin:12px 0 0">¡Gracias por tu compra!</p></div>
+  <div class="row" style="margin-top:14px"><button class="btn full" onclick="rwa()">📲 WhatsApp</button><button class="btn s full" onclick="rshare()">📤 Compartir</button></div>
+  <div class="row" style="margin-top:8px"><button class="btn s full" onclick="rcopy()">📋 Copiar</button><button class="btn s full" onclick="$('#r').close()">Cerrar</button></div>`;
+  $('#r').showModal();
+}
+function rwa(){const ph=waNum(_r.phone);window.open((ph?'https://wa.me/'+ph:'https://wa.me/')+'?text='+encodeURIComponent(rtext(_r)),'_blank')}
+function rshare(){if(navigator.share)navigator.share({text:rtext(_r)}).catch(()=>{});else rcopy()}
+function rcopy(){navigator.clipboard.writeText(rtext(_r)).then(()=>alert('Comprobante copiado.')).catch(()=>alert('No se pudo copiar.'))}
+function rVenta(id){showR(rcptVenta(D.v.find(x=>x.id==id)))}
+function rAbono(id,n){showR(rcptAbono(D.s.find(x=>x.id==id),n))}
+
+/* ---------- COPIA DE SEGURIDAD ---------- */
+function vBackup(){
+  return `<h3 style="margin-top:0">Copia de seguridad</h3>
+  <p style="color:var(--m);font-size:14px">Guarda todo (productos, ventas, separados, clientes y gastos) en un archivo. Sirve de respaldo y para pasar tu información a otro celular.</p>
+  <button class="btn full" onclick="bkExport()">💾 Guardar copia</button>
+  <label style="margin-top:18px">Restaurar desde una copia (reemplaza lo que hay en este aparato)</label>
+  <input type="file" accept=".json,application/json" onchange="bkImport(this)">`;
+}
+function bkExport(){
+  const b=new Blob([JSON.stringify(D)],{type:'application/json'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(b);a.download='roli-copia-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();
+}
+function bkImport(inp){
+  const f=inp.files[0];if(!f)return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    let d;
+    try{d=JSON.parse(rd.result);if(!Array.isArray(d.p)||!Array.isArray(d.s))throw 0}catch(e){return alert('Ese archivo no es una copia válida de ROLI.')}
+    ask('Esto reemplaza todo lo de este aparato por la copia ('+d.p.length+' productos, '+d.s.length+' separados). ¿Continuar?',()=>{
+      D=d;D.v=D.v||[];D.g=D.g||[];D.c=D.c||[];D.pr=D.pr||[];save();render();
+    },'Sí, restaurar');
+  };
+  rd.readAsText(f);
+}
 
 /* ---------- ESCÁNER ---------- */
 let stream=null,timer=null;
