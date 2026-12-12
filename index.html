@@ -6,18 +6,18 @@
 <title>ROLI</title>
 <meta name="claude:search" content="ROLI es una app para llevar una tienda de perfumería y cosméticos desde el celular: catálogo con fotos, códigos de barras, porcentaje de ganancia, ventas, compras, gastos, clientes, proveedores y separados con abonos, más un informe de ingresos y ganancias. Diseño morado con tarjetas redondeadas. También se la conoce como inventario, punto de venta o control de separados.">
 <style>
-:root{--p:#9b6fb5;--pd:#7a4f96;--bg:#f6f0fa;--l:#ece0f4;--t:#2b2233;--m:#7d7088;--ok:#3a9a6a;--er:#c4415a}
+:root{--p:#3f86c9;--pd:#245f9e;--bg:#eef4fb;--l:#dce9f7;--t:#1f2a37;--m:#6b7c8f;--ok:#3a9a6a;--er:#c4415a}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--t);padding-bottom:calc(76px + env(safe-area-inset-bottom,0px));padding-top:env(safe-area-inset-top,0px)}
 .w{max-width:560px;margin:auto;padding:14px}
 .logo{text-align:center;margin:6px 0 12px}.logo b{font-size:28px;color:var(--pd)}.logo small{display:block;color:var(--m)}
 input,select,button{font:inherit}
-input,select{width:100%;padding:11px 14px;border:1.5px solid #d9c9e6;border-radius:14px;background:#fff;outline:none}
+input,select{width:100%;padding:11px 14px;border:1.5px solid #bcd3ea;border-radius:14px;background:#fff;outline:none}
 input:focus,select:focus{border-color:var(--p)}
 .row{display:flex;gap:8px;align-items:center}
 .btn{background:var(--p);color:#fff;border:0;border-radius:14px;padding:11px 16px;cursor:pointer;font-weight:600}
 .btn.s{background:var(--l);color:var(--pd)}.btn.d{background:#fbe3e8;color:var(--er)}.btn.full{width:100%}
-.ban{background:linear-gradient(135deg,#e8d5f2,#f5e4ee);border-radius:20px;padding:20px;margin:14px 0;display:flex;justify-content:space-between;align-items:center}
+.ban{background:linear-gradient(135deg,#c9e0f6,#e4f0fb);border-radius:20px;padding:20px;margin:14px 0;display:flex;justify-content:space-between;align-items:center}
 .ban h2{margin:0 0 10px;color:var(--pd);font-size:21px}.ban span{font-size:56px}
 h3{margin:18px 0 8px}
 .cats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
@@ -56,13 +56,27 @@ nav button{flex:1}
   <button data-t="sep" onclick="go('sep')"><i>🧾</i>Separados</button>
   <button data-t="mas" onclick="go('mas')"><i>☰</i>Más</button>
 </nav>
+<div id="lg" style="position:fixed;inset:0;background:var(--bg);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px">
+ <div style="width:100%;max-width:380px;text-align:center">
+  <div class="logo"><b>🪷 ROLI</b><small>Belleza que te cuida ♡</small></div>
+  <div id="lgl"><p id="lgt" style="color:var(--m)">Conectando…</p><button class="btn s" id="lgb" style="display:none" onclick="location.reload()">Reintentar</button></div>
+  <div id="lgf" style="display:none">
+   <input id="le" type="email" placeholder="Correo" autocomplete="username" style="margin-bottom:8px">
+   <input id="lp" type="password" placeholder="Contraseña (mínimo 6 caracteres)" autocomplete="current-password">
+   <p id="lm" style="min-height:22px;font-size:14px;margin:8px 0"></p>
+   <button class="btn full" onclick="doLogin()">Entrar</button>
+   <button class="btn s full" style="margin-top:8px" onclick="doSignup()">Crear cuenta</button>
+   <p><a href="#" onclick="doReset();return false" style="color:var(--pd);font-size:14px">Olvidé mi contraseña</a></p>
+  </div>
+ </div>
+</div>
 <dialog id="m"></dialog>
 <dialog id="q"></dialog>
 <dialog id="r"></dialog>
 <div id="sc"><video id="vid" playsinline muted></video><p>Apunta al código de barras</p><button class="btn s" onclick="stopScan()">Cancelar</button></div>
 
 <script>
-const CATS=[['Joyería','💍'],['Cremas','🫙'],['Perfumes','🌸'],['Skincare','🧪'],['Maquillaje','💄'],['Cabello','💆'],['Kits','🎁']];
+const CATS=[['Joyería','💍'],['Cremas','🫙'],['Perfumes','🌸'],['Skincare','🧪'],['Maquillaje','💄'],['Cabello','💆'],['Kits','🎁'],['Hogar','🏠']];
 const EM=Object.fromEntries(CATS);
 let D=null;try{D=JSON.parse(localStorage.getItem('gb')||'null')}catch(e){}
 D=D||{p:[],s:[]};
@@ -74,7 +88,10 @@ D.p.forEach(p=>{
   else{p.price=Math.max(0,+p.price||0);p.pct=Math.min(99,Math.max(0,+p.pct||0))}
 });
 D.ver=2;
-const save=()=>{try{localStorage.setItem('gb',JSON.stringify(D))}catch(e){alert('Sin espacio para guardar. Usa fotos más pequeñas o elimina algunas.')}};
+let cuid_=null,FB=null,last={},lastPh={},seenPh=new Set(),unsubs=[],cemail='',ready=false,errShown=false;
+const lsave=()=>JSON.stringify(D,(k,v)=>cuid_&&k=='photo'?undefined:v);
+const saveLocal=()=>{try{localStorage.setItem('gb',lsave())}catch(e){}};
+const save=()=>{try{localStorage.setItem('gb',lsave())}catch(e){alert('Sin espacio para guardar. Usa fotos más pequeñas o elimina algunas.')}cloudPush()};
 const $=s=>document.querySelector(s);
 let _ok=null;
 function openQ(h){const q=$('#q');if(q.open)q.close();q.innerHTML=h;q.showModal()}
@@ -98,7 +115,7 @@ function home(){
   const gan=D.p.reduce((a,p)=>a+(p.price-p.cost)*p.stock,0);
   const pend=D.s.reduce((a,s)=>a+deuda(s),0);
   return `<div class="logo"><b>🪷 ROLI</b><small>Belleza que te cuida ♡</small></div>
-  <div class="row"><input placeholder="Buscar por nombre o código..." value="${esc(q)}" oninput="q=this.value" onkeydown="if(event.key=='Enter'){cat='';go('cat')}">
+  <div class="row"><input placeholder="Buscar por nombre o código..." value="${esc(q)}" oninput="q=this.value" onkeydown="if(event.key=='Enter'){cat='';go('cat')}"><button class="btn" onclick="cat='';go('cat')">🔍</button>
   <button class="btn" onclick="scan(c=>{q=c;cat='';go('cat')})">📷</button></div>
   <div class="ban"><div><h2>Cuida tu piel<br>con lo mejor</h2><button class="btn" onclick="cat='';go('cat')">Ver catálogo →</button></div><span>🧴</span></div>
   ${cobros()}<h3>Categorías</h3>
@@ -114,12 +131,13 @@ function home(){
 
 /* ---------- CATÁLOGO ---------- */
 function catalog(){
-  return `<div class="row"><input id="qs" placeholder="Buscar por nombre o código..." value="${esc(q)}" oninput="q=this.value;list()">
+  return `<div class="row"><input id="qs" placeholder="Buscar por nombre o código..." value="${esc(q)}" onkeydown="if(event.key=='Enter')dosearch()"><button class="btn" onclick="dosearch()">🔍</button>
   <button class="btn" onclick="scan(c=>{q=c;render()})">📷</button></div>
   <div class="row" style="margin:10px 0"><select onchange="cat=this.value;list()"><option value="">Todas las categorías</option>
   ${CATS.map(([n])=>`<option ${cat==n?'selected':''}>${n}</option>`).join('')}</select>
   <button class="btn s" onclick="compra()">📥 Compra</button><button class="btn" onclick="pform()">+ Nuevo</button></div><div id="pl"></div>`;
 }
+function dosearch(){q=$('#qs').value;list();$('#qs').blur()}
 function list(){
   const k=q.trim().toLowerCase();
   const r=D.p.filter(p=>(!cat||p.cat==cat)&&(!k||p.code.toLowerCase().includes(k)||p.name.toLowerCase().includes(k)));
@@ -365,8 +383,8 @@ function csave(){
 let sub='',per='mes';
 function mas(){
   if(!sub)return `<h3 style="margin-top:0">Más opciones</h3><div class="cats" style="grid-template-columns:repeat(2,1fr)">
-  ${[['c','👥','Clientes'],['pr','🚚','Proveedores'],['g','💸','Gastos'],['i','📊','Informe'],['b','💾','Copia de seguridad']].map(([k,e,n])=>`<div class="cat" onclick="sub='${k}';render()"><i>${e}</i>${n}</div>`).join('')}</div>`;
-  return `<button class="back" onclick="sub='';render()">← Volver</button>`+(sub=='c'?vPeople('c','Clientes'):sub=='pr'?vPeople('pr','Proveedores'):sub=='g'?vGastos():sub=='b'?vBackup():vInforme());
+  ${[['c','👥','Clientes'],['pr','🚚','Proveedores'],['g','💸','Gastos'],['i','📊','Informe'],['b','💾','Copia de seguridad'],['a','👤','Cuenta']].map(([k,e,n])=>`<div class="cat" onclick="sub='${k}';render()"><i>${e}</i>${n}</div>`).join('')}</div>`;
+  return `<button class="back" onclick="sub='';render()">← Volver</button>`+(sub=='c'?vPeople('c','Clientes'):sub=='pr'?vPeople('pr','Proveedores'):sub=='g'?vGastos():sub=='b'?vBackup():sub=='a'?vCuenta():vInforme());
 }
 function vPeople(k,title){
   return `<div class="row" style="justify-content:space-between"><h3 style="margin:0">${title}</h3><button class="btn" onclick="pep('${k}')">+ Nuevo</button></div>
@@ -515,6 +533,106 @@ function bkImport(inp){
   rd.readAsText(f);
 }
 
+/* ---------- NUBE (Firebase): cuenta y sincronización ---------- */
+const FBCFG={apiKey:"AIzaSyBEAx39133p95c9S-0NXVz1qL1SJlCo0LA",authDomain:"roli-d3b56.firebaseapp.com",projectId:"roli-d3b56",storageBucket:"roli-d3b56.firebasestorage.app",messagingSenderId:"913867373340",appId:"1:913867373340:web:d6497c407cda538f7e98d9"};
+const hasData=()=>D.p.length||D.s.length||D.v.length||D.g.length||D.c.length||D.pr.length;
+function lm(t,ok){const e=$('#lm');e.textContent=t||'';e.style.color=ok?'var(--ok)':'var(--er)'}
+function showLoad(t,retry){$('#lg').style.display='flex';$('#lgf').style.display='none';$('#lgl').style.display='block';$('#lgt').textContent=t;$('#lgb').style.display=retry?'inline-block':'none'}
+function showLogin(t){$('#lg').style.display='flex';$('#lgl').style.display='none';$('#lgf').style.display='block';lm(t)}
+function hideLogin(){$('#lg').style.display='none'}
+const emsg=c=>({'auth/invalid-credential':'Correo o contraseña incorrectos.','auth/invalid-email':'El correo no es válido.','auth/weak-password':'La contraseña debe tener al menos 6 caracteres.','auth/email-already-in-use':'Ese correo ya tiene cuenta. Toca Entrar.','auth/user-not-found':'No hay una cuenta con ese correo.','auth/wrong-password':'Contraseña incorrecta.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.','auth/network-request-failed':'Sin internet. Revisa tu conexión.','auth/operation-not-allowed':'Falta activar el acceso con correo en Firebase.','auth/missing-password':'Escribe la contraseña.','auth/missing-email':'Escribe tu correo.','auth/unauthorized-domain':'Este sitio no está autorizado en Firebase.'}[c]||'No se pudo entrar ('+c+').');
+async function doLogin(){
+  if(!FB)return lm('Aún está conectando, espera un momento.');
+  lm('');try{await FB.Au.signInWithEmailAndPassword(FB.auth,$('#le').value.trim(),$('#lp').value)}catch(e){lm(emsg(e.code))}
+}
+async function doSignup(){
+  if(!FB)return lm('Aún está conectando, espera un momento.');
+  lm('');try{await FB.Au.createUserWithEmailAndPassword(FB.auth,$('#le').value.trim(),$('#lp').value)}catch(e){lm(emsg(e.code))}
+}
+async function doReset(){
+  if(!FB)return;const e=$('#le').value.trim();
+  if(!e)return lm('Escribe tu correo arriba y vuelve a tocar.');
+  try{await FB.Au.sendPasswordResetEmail(FB.auth,e);lm('Te enviamos un correo para cambiar la contraseña.',true)}catch(x){lm(emsg(x.code))}
+}
+function doLogout(){
+  ask('Se cerrará tu sesión y se borrarán los datos guardados en este aparato (siguen guardados en tu cuenta).',async()=>{
+    unsubs.forEach(f=>f());unsubs=[];ready=false;cuid_=null;
+    try{localStorage.removeItem('gb')}catch(e){}
+    D={p:[],s:[],v:[],g:[],c:[],pr:[],ver:2};last={};lastPh={};seenPh=new Set();cart=[];sub='';tab='inicio';
+    render();
+    try{await FB.Au.signOut(FB.auth)}catch(e){}
+  },'Sí, cerrar sesión');
+}
+function vCuenta(){
+  return `<h3 style="margin-top:0">Cuenta</h3><p>Sesión iniciada como<br><b>${esc(cemail)}</b></p>
+  <p style="color:var(--m);font-size:14px">Lo que registres se guarda en tu cuenta y aparece en cualquier aparato donde entres con este correo.</p>
+  <button class="btn d full" onclick="doLogout()">Cerrar sesión</button>`;
+}
+async function initCloud(){
+  try{
+    const B='https://www.gstatic.com/firebasejs/10.14.1/';
+    const [A,Au,F]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
+    const app=A.initializeApp(FBCFG),auth=Au.getAuth(app);
+    let db;
+    try{db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}catch(e){db=F.getFirestore(app)}
+    FB={A,Au,F,auth,db};
+    Au.onAuthStateChanged(auth,onUser);
+  }catch(e){showLoad('No se pudo conectar. Revisa tu internet y vuelve a intentar.',true)}
+}
+function onUser(u){
+  unsubs.forEach(f=>f());unsubs=[];ready=false;
+  if(!u){cuid_=null;cemail='';showLogin('');return}
+  cuid_=u.uid;cemail=u.email||'';$('#lp').value='';
+  showLoad('Cargando tu información…');
+  setTimeout(()=>{if(!ready&&cuid_)showLoad('Sigue cargando… revisa tu conexión a internet.')},8000);
+  subscribe();
+}
+function subscribe(){
+  const {F,db}=FB;let synced=false;
+  const done=()=>{ready=true;hideLogin()};
+  const fail=e=>{if(!errShown){errShown=true;alert('No se pudo sincronizar ('+(e.code||e.message)+'). Revisa que Firestore y sus reglas estén configurados en Firebase.')}};
+  unsubs.push(F.onSnapshot(F.collection(db,'users',cuid_,'data'),sn=>{
+    if(sn.empty){
+      if(!sn.metadata.fromCache&&!synced){synced=true;done();if(hasData()){last={};lastPh={};cloudPush()}}
+      return;
+    }
+    synced=true;
+    const docs={};sn.forEach(d=>docs[d.id]=d.data().j);
+    if(!docs.core)return;
+    if(Object.keys(docs).every(k=>last[k]===docs[k])){done();return}
+    const ph={};D.p.forEach(p=>{if(p.photo)ph[p.id]=p.photo});
+    const c=JSON.parse(docs.core),v=[],g=[];
+    Object.keys(docs).sort().forEach(k=>{
+      if(k.startsWith('v_'))v.push(...JSON.parse(docs[k]));else if(k.startsWith('g_'))g.push(...JSON.parse(docs[k]));
+    });
+    D={p:c.p||[],s:c.s||[],c:c.c||[],pr:c.pr||[],cn:c.cn||0,ver:2,v,g};
+    D.p.forEach(p=>{if(ph[p.id])p.photo=ph[p.id]});
+    last=docs;saveLocal();done();render();
+  },fail));
+  unsubs.push(F.onSnapshot(F.collection(db,'users',cuid_,'photos'),sn=>{
+    if(sn.metadata.hasPendingWrites)return;
+    const m={};sn.forEach(d=>m[d.id]=d.data().img);
+    let ch=false;
+    Object.keys(m).forEach(id=>{lastPh[id]=m[id];const p=D.p.find(x=>x.id==id);if(p&&p.photo!==m[id]){p.photo=m[id];ch=true}});
+    D.p.forEach(p=>{if(p.photo&&!(p.id in m)&&seenPh.has(p.id)){p.photo='';delete lastPh[p.id];ch=true}});
+    seenPh=new Set(Object.keys(m));
+    if(ch){saveLocal();render()}
+  },fail));
+}
+function cloudPush(){
+  if(!FB||!cuid_||!ready)return;
+  const {F,db}=FB,docs={},b=F.writeBatch(db);let n=0;
+  docs.core=JSON.stringify({p:D.p.map(({photo,...r})=>r),s:D.s,c:D.c,pr:D.pr,cn:D.cn||0,ver:2});
+  const grp=(arr,pre)=>{const m={};arr.forEach(x=>{const k=pre+String(x.date||'0000-00').slice(0,7);(m[k]=m[k]||[]).push(x)});Object.keys(m).forEach(k=>docs[k]=JSON.stringify(m[k]))};
+  grp(D.v,'v_');grp(D.g,'g_');
+  Object.keys(last).forEach(k=>{if((k.startsWith('v_')||k.startsWith('g_'))&&!(k in docs))docs[k]='[]'});
+  Object.keys(docs).forEach(k=>{if(last[k]!==docs[k]){last[k]=docs[k];b.set(F.doc(db,'users',cuid_,'data',k),{j:docs[k]});n++}});
+  const now={};D.p.forEach(p=>{if(p.photo)now[p.id]=p.photo});
+  Object.keys(now).forEach(id=>{if(lastPh[id]!==now[id]){lastPh[id]=now[id];b.set(F.doc(db,'users',cuid_,'photos',id),{img:now[id]});n++}});
+  Object.keys(lastPh).forEach(id=>{if(!(id in now)){delete lastPh[id];b.delete(F.doc(db,'users',cuid_,'photos',id));n++}});
+  if(n)b.commit().catch(()=>{});
+}
+
 /* ---------- ESCÁNER ---------- */
 let stream=null,timer=null;
 async function scan(cb){
@@ -534,6 +652,7 @@ function stopScan(){
   $('#sc').style.display='none';
 }
 render();
+initCloud();
 </script>
 </body>
 </html>
