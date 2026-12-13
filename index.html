@@ -44,6 +44,7 @@ label{font-size:12px;color:var(--m);display:block;margin:10px 0 3px}
 .ph{width:96px;flex:none}.ph .e{font-size:44px;text-align:center;background:var(--l);border-radius:12px;height:96px;line-height:96px}.ph img{height:96px}
 .back{background:none;border:0;color:var(--pd);font-weight:700;cursor:pointer;margin-bottom:8px;font-size:15px}
 nav button{flex:1}
+.ck{width:22px!important;height:22px;padding:0!important;flex:none}
 .empty{text-align:center;color:var(--m);padding:30px 0}
 </style>
 </head>
@@ -70,6 +71,7 @@ nav button{flex:1}
   </div>
  </div>
 </div>
+<div id="cv" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:150;overflow-y:auto;padding-top:env(safe-area-inset-top,0px)"><div class="w" id="cvb"></div></div>
 <dialog id="m"></dialog>
 <dialog id="q"></dialog>
 <dialog id="r"></dialog>
@@ -136,7 +138,7 @@ function catalog(){
   <button class="btn" onclick="scan(c=>{q=c;render()})">📷</button></div>
   <div class="row" style="margin:10px 0"><select onchange="cat=this.value;list()"><option value="">Todas las categorías</option>
   ${CATS.map(([n])=>`<option ${cat==n?'selected':''}>${n}</option>`).join('')}</select>
-  <button class="btn s" onclick="compra()">📥 Compra</button><button class="btn" onclick="pform()">+ Nuevo</button></div><div id="pl"></div>`;
+  <button class="btn s" onclick="compra()">📥 Compra</button><button class="btn" onclick="pform()">+ Nuevo</button></div><button class="btn s full" style="margin-bottom:6px" onclick="sub='k';go('mas')">🛍️ Catálogo para clientes</button><div id="pl"></div>`;
 }
 function dosearch(){q=$('#qs').value;list();$('#qs').blur()}
 function list(){
@@ -170,6 +172,7 @@ function pform(id){
   <div class="row"><div><label>Valor</label><input id="f_base" type="number" min="0" inputmode="decimal" value="${p.price??''}" oninput="calc()"></div>
   <div><label>% ganancia</label><input id="f_pct" type="number" min="0" inputmode="decimal" value="${p.pct}" oninput="calc()"></div>
   <div><label>Stock</label><input id="f_stock" type="number" min="0" inputmode="numeric" value="${p.stock}"></div></div>
+  <label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px;color:var(--t)"><input type="checkbox" id="f_pub" class="ck" ${p.pub?'checked':''}>Mostrar en el catálogo para clientes</label>
   <div class="calc" id="calc"></div>
   <div class="row" style="margin-top:14px"><button class="btn full" onclick="psave('${id||''}')">Guardar</button>
   ${id?`<button class="btn d" onclick="pdel('${id}')">🗑</button>`:''}<button class="btn s" onclick="$('#m').close()">Cerrar</button></div>`;
@@ -191,7 +194,7 @@ function psave(id){
   if(pct>=100)return alert('El porcentaje de ganancia debe ser menor a 100.');
   if(D.p.some(x=>x.code==code&&x.id!=id))return alert('Ese código ya existe.');
   const d=derive($('#f_mode').value,base,pct);
-  const o={code,name,cat:$('#f_cat').value,cost:d.cost,price:d.price,pct:d.g,stock:Math.floor(stock),photo:curPhoto};
+  const o={code,name,cat:$('#f_cat').value,cost:d.cost,price:d.price,pct:d.g,stock:Math.floor(stock),pub:$('#f_pub').checked,photo:curPhoto};
   if(id)Object.assign(D.p.find(x=>x.id==id),o);else D.p.push({id:uid(),...o});
   save();$('#m').close();render();
 }
@@ -386,8 +389,8 @@ function csave(){
 let sub='',per='mes';
 function mas(){
   if(!sub)return `<h3 style="margin-top:0">Más opciones</h3><div class="cats" style="grid-template-columns:repeat(2,1fr)">
-  ${[['c','👥','Clientes'],['pr','🚚','Proveedores'],['g','💸','Gastos'],['i','📊','Informe'],['b','💾','Copia de seguridad'],['a','👤','Cuenta']].map(([k,e,n])=>`<div class="cat" onclick="sub='${k}';render()"><i>${e}</i>${n}</div>`).join('')}</div>`;
-  return `<button class="back" onclick="sub='';render()">← Volver</button>`+(sub=='c'?vPeople('c','Clientes'):sub=='pr'?vPeople('pr','Proveedores'):sub=='g'?vGastos():sub=='b'?vBackup():sub=='a'?vCuenta():vInforme());
+  ${[['k','🛍️','Catálogo para clientes'],['c','👥','Clientes'],['pr','🚚','Proveedores'],['g','💸','Gastos'],['i','📊','Informe'],['b','💾','Copia de seguridad'],['a','👤','Cuenta']].map(([k,e,n])=>`<div class="cat" onclick="sub='${k}';render()"><i>${e}</i>${n}</div>`).join('')}</div>`;
+  return `<button class="back" onclick="sub='';render()">← Volver</button>`+(sub=='c'?vPeople('c','Clientes'):sub=='pr'?vPeople('pr','Proveedores'):sub=='g'?vGastos():sub=='b'?vBackup():sub=='a'?vCuenta():sub=='k'?vCatCli():vInforme());
 }
 function vPeople(k,title){
   return `<div class="row" style="justify-content:space-between"><h3 style="margin:0">${title}</h3><button class="btn" onclick="pep('${k}')">+ Nuevo</button></div>
@@ -641,6 +644,48 @@ function cloudPush(){
   Object.keys(now).forEach(id=>{if(lastPh[id]!==now[id]){lastPh[id]=now[id];b.set(F.doc(db,'users',cuid_,'photos',id),{img:now[id]});n++}});
   Object.keys(lastPh).forEach(id=>{if(!(id in now)){delete lastPh[id];b.delete(F.doc(db,'users',cuid_,'photos',id));n++}});
   if(n)b.commit().catch(()=>{});
+}
+
+/* ---------- CATÁLOGO PARA CLIENTES ---------- */
+let kq='',cvq='',cvc='';
+function vCatCli(){
+  const n=D.p.filter(p=>p.pub).length,k=kq.trim().toLowerCase();
+  const L=D.p.filter(p=>!k||p.name.toLowerCase().includes(k)||p.code.toLowerCase().includes(k));
+  return `<h3 style="margin-top:0">Catálogo para clientes</h3>
+  <p style="color:var(--m);font-size:14px">Marca los productos que quieres mostrar. Los clientes ven solo la foto, el nombre y el precio, sin costos, ganancias ni stock.</p>
+  <button class="btn full" onclick="cvOpen()">👁 Mostrar a un cliente (<span id="kcnt">${n}</span>)</button>
+  <div class="row" style="margin-top:12px"><input id="kqi" placeholder="Buscar producto..." value="${esc(kq)}" onkeydown="if(event.key=='Enter'){kq=this.value;render()}"><button class="btn" onclick="kq=$('#kqi').value;render()">🔍</button></div>
+  <div class="row" style="margin-top:8px"><button class="btn s full" onclick="kall(true)">Agregar todos</button><button class="btn s full" onclick="kall(false)">Quitar todos</button></div>
+  <div style="margin-top:8px">${L.map(p=>`<label style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--l);margin:0;font-size:14px;color:var(--t);cursor:pointer">
+   <input type="checkbox" class="ck" ${p.pub?'checked':''} onchange="ktoggle('${p.id}',this.checked)">
+   ${p.photo?`<img src="${p.photo}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;flex:none">`:`<span style="font-size:28px;width:44px;text-align:center;flex:none">${EM[p.cat]||'🛍️'}</span>`}
+   <span>${esc(p.name)}<br><small style="color:var(--m)">${money(p.price)}</small></span></label>`).join('')||'<div class="empty">No hay productos todavía.</div>'}</div>`;
+}
+function ktoggle(id,on){
+  const p=D.p.find(x=>x.id==id);if(!p)return;
+  p.pub=on;save();const c=$('#kcnt');if(c)c.textContent=D.p.filter(x=>x.pub).length;
+}
+function kall(on){D.p.forEach(p=>p.pub=on);save();render()}
+function cvOpen(){cvq='';cvc='';cvRender();$('#cv').style.display='block';document.body.style.overflow='hidden';$('#cv').scrollTop=0}
+function cvClose(){$('#cv').style.display='none';document.body.style.overflow=''}
+function cvFind(){cvq=$('#cvs').value;cvRender()}
+function cvRender(){
+  const all=D.p.filter(p=>p.pub),k=cvq.trim().toLowerCase();
+  const cats=CATS.map(c=>c[0]).filter(n=>all.some(p=>p.cat==n));
+  const L=all.filter(p=>(!cvc||p.cat==cvc)&&(!k||p.name.toLowerCase().includes(k)));
+  $('#cvb').innerHTML=`<div class="row" style="justify-content:space-between"><b style="font-size:26px;color:var(--pd)">🪷 ROLI</b><button class="btn s" onclick="cvClose()">✕ Salir</button></div>
+  <small style="color:var(--m)">Belleza que te cuida ♡</small>
+  <div class="row" style="margin-top:10px"><input id="cvs" placeholder="Buscar..." value="${esc(cvq)}" onkeydown="if(event.key=='Enter')cvFind()"><button class="btn" onclick="cvFind()">🔍</button></div>
+  <div style="display:flex;gap:8px;overflow-x:auto;padding:12px 0">${['',...cats].map(n=>`<button class="btn ${cvc==n?'':'s'}" style="white-space:nowrap;padding:8px 14px;font-size:14px" onclick="cvc='${n}';cvRender()">${n||'Todos'}</button>`).join('')}</div>
+  <div class="grid" style="margin-top:0">${L.map(p=>`<div class="card" onclick="cvShow('${p.id}')">${p.photo?`<img src="${p.photo}" alt="" style="height:140px">`:`<div class="e">${EM[p.cat]||'🛍️'}</div>`}<b style="margin-top:6px">${esc(p.name)}</b><div class="price">${money(p.price)}</div>${p.stock<1?'<small class="low">Agotado</small>':''}</div>`).join('')||'<div class="empty">Aún no hay productos en el catálogo.</div>'}</div>`;
+}
+function cvShow(id){
+  const p=D.p.find(x=>x.id==id);if(!p)return;
+  $('#m').innerHTML=`${p.photo?`<img src="${p.photo}" alt="" style="width:100%;max-height:50vh;object-fit:contain;border-radius:14px">`:`<div style="font-size:90px;text-align:center">${EM[p.cat]||'🛍️'}</div>`}
+  <h3 style="margin:12px 0 4px">${esc(p.name)}</h3><small style="color:var(--m)">${esc(p.cat)}</small>
+  <div style="font-size:26px;font-weight:700;color:var(--pd);margin:8px 0">${money(p.price)}</div>${p.stock<1?'<p class="low">Agotado por ahora</p>':''}
+  <button class="btn s full" onclick="$('#m').close()">Cerrar</button>`;
+  $('#m').showModal();
 }
 
 /* ---------- ESCÁNER ---------- */
