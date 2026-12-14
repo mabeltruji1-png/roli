@@ -83,7 +83,7 @@ const CATMAP={Lociones:'Joyería',Cremas:'Cremas y Aceites',Cabello:'Cuidado per
 const EM=Object.fromEntries(CATS);
 let D=null;try{D=JSON.parse(localStorage.getItem('gb')||'null')}catch(e){}
 D=D||{p:[],s:[]};
-D.v=D.v||[];D.g=D.g||[];D.c=D.c||[];D.pr=D.pr||[];
+D.v=D.v||[];D.g=D.g||[];D.c=D.c||[];D.pr=D.pr||[];D.dp=D.dp||[];
 D.p.forEach(p=>{
   p.cost=Math.max(0,+p.cost||0);p.stock=Math.max(0,Math.floor(+p.stock||0));
   if(CATMAP[p.cat])p.cat=CATMAP[p.cat];
@@ -120,7 +120,7 @@ function home(){
   return `<div class="logo"><b>🪷 ROLI</b><small>Belleza que te cuida ♡</small></div>
   <div class="row"><input placeholder="Buscar por nombre o código..." value="${esc(q)}" oninput="q=this.value" onkeydown="if(event.key=='Enter'){cat='';go('cat')}"><button class="btn" onclick="cat='';go('cat')">🔍</button>
   <button class="btn" onclick="scan(c=>{q=c;cat='';go('cat')})">📷</button></div>
-  <div class="ban"><div><h2>Cuida tu piel<br>con lo mejor</h2><button class="btn" onclick="cat='';go('cat')">Ver catálogo →</button></div><span>🧴</span></div>
+  <div class="ban"><div><h2>Cuida tu piel<br>con lo mejor</h2><button class="btn" onclick="if(D.p.some(p=>p.pub))cvOpen();else{sub='k';go('mas')}">Ver catálogo →</button></div><span>🧴</span></div>
   ${cobros()}<h3>Categorías</h3>
   <div class="cats">${CATS.map(([n,e])=>`<div class="cat" onclick="cat='${n}';q='';go('cat')"><i>${e}</i>${n}</div>`).join('')}</div>
   <h3>Resumen</h3>
@@ -366,22 +366,31 @@ function vdel2(id){
 }
 
 /* ---------- COMPRAS (reponer inventario) ---------- */
-function compra(){
+function compra(sup){
   $('#m').innerHTML=`<h3 style="margin-top:0">Compra de mercancía</h3>
   <label>Producto (código)</label><div class="row"><input id="kc" list="pcm"><button class="btn s" onclick="scan(c=>{$('#kc').value=c;$('#m').showModal()})">📷</button></div>${dl('pcm')}
   <div class="row"><div><label>Cantidad</label><input id="kq" type="number" min="0" inputmode="numeric" value="1"></div>
   <div><label>Costo unitario</label><input id="kv" type="number" min="0" inputmode="decimal"></div></div>
   <label>Proveedor (opcional)</label><input id="ks" list="spl"><datalist id="spl">${D.pr.map(x=>`<option value="${esc(x.name)}">`).join('')}</datalist>
+  <label>¿Cómo la pagaste?</label><select id="kpay"><option value="cash">De contado (ya la pagué)</option><option value="cred">A crédito (se la debo al proveedor)</option></select>
   <div class="row" style="margin-top:14px"><button class="btn full" onclick="csave()">Registrar compra</button><button class="btn s" onclick="$('#m').close()">Cerrar</button></div>`;
   $('#m').showModal();
+  if(sup){$('#ks').value=sup;$('#kpay').value='cred'}
 }
 function csave(){
   const p=D.p.find(x=>x.code==$('#kc').value.trim()),q=+$('#kq').value,v=+$('#kv').value;
   if(!p)return alert('Ese código no existe. Primero crea el producto en el catálogo.');
   if(!(q>0)||$('#kv').value===''||!(v>=0))return alert('Revisa cantidad y costo.');
+  if($('#kpay').value=='cred'&&!$('#ks').value.trim())return alert('Escribe el proveedor al que le debes.');
   p.stock+=q;
   if(v!=p.cost){p.cost=v;p.price=+(v/(1-Math.min(99,p.pct)/100)).toFixed(2)}
-  D.g.push({id:uid(),date:today(),concept:`Compra: ${p.name} x${q}`,amount:q*v,kind:'compra',sup:$('#ks').value.trim()});
+  const sup=$('#ks').value.trim();
+  if(sup&&!D.pr.some(x=>x.name==sup))D.pr.push({id:uid(),name:sup,phone:'',note:''});
+  if($('#kpay').value=='cred'){
+    let d=D.dp.find(x=>x.sup==sup);
+    if(!d){d={id:uid(),sup,items:[],pays:[]};D.dp.push(d)}
+    d.items.push({code:p.code,name:p.name,qty:q,cost:v,date:today()});
+  }else D.g.push({id:uid(),date:today(),concept:`Compra: ${p.name} x${q}`,amount:q*v,kind:'compra',sup});
   save();$('#m').close();render();
 }
 
@@ -389,8 +398,8 @@ function csave(){
 let sub='',per='mes';
 function mas(){
   if(!sub)return `<h3 style="margin-top:0">Más opciones</h3><div class="cats" style="grid-template-columns:repeat(2,1fr)">
-  ${[['k','🛍️','Catálogo para clientes'],['c','👥','Clientes'],['pr','🚚','Proveedores'],['g','💸','Gastos'],['i','📊','Informe'],['b','💾','Copia de seguridad'],['a','👤','Cuenta']].map(([k,e,n])=>`<div class="cat" onclick="sub='${k}';render()"><i>${e}</i>${n}</div>`).join('')}</div>`;
-  return `<button class="back" onclick="sub='';render()">← Volver</button>`+(sub=='c'?vPeople('c','Clientes'):sub=='pr'?vPeople('pr','Proveedores'):sub=='g'?vGastos():sub=='b'?vBackup():sub=='a'?vCuenta():sub=='k'?vCatCli():vInforme());
+  ${[['k','🛍️','Catálogo para clientes'],['dp','💳','Deudas por pagar'],['c','👥','Clientes'],['pr','🚚','Proveedores'],['g','💸','Gastos'],['i','📊','Informe'],['b','💾','Copia de seguridad'],['a','👤','Cuenta']].map(([k,e,n])=>`<div class="cat" onclick="sub='${k}';render()"><i>${e}</i>${n}</div>`).join('')}</div>`;
+  return `<button class="back" onclick="sub='';render()">← Volver</button>`+(sub=='c'?vPeople('c','Clientes'):sub=='pr'?vPeople('pr','Proveedores'):sub=='g'?vGastos():sub=='b'?vBackup():sub=='a'?vCuenta():sub=='k'?vCatCli():sub=='dp'?vDeudas():vInforme());
 }
 function vPeople(k,title){
   return `<div class="row" style="justify-content:space-between"><h3 style="margin:0">${title}</h3><button class="btn" onclick="pep('${k}')">+ Nuevo</button></div>
@@ -398,7 +407,7 @@ function vPeople(k,title){
     let ex;
     if(k=='c'){const t=D.v.filter(v=>v.cust==c.name&&!(v.method=='Separado'&&v.pays)).reduce((a,v)=>a+vtot(v),0)+D.v.filter(v=>v.cust==c.name&&v.method=='Separado'&&v.pays).reduce((a,v)=>a+v.pays.reduce((b,x)=>b+x.a,0),0)+D.s.filter(s=>s.name==c.name).reduce((a,s)=>a+pagado(s),0),d=D.s.filter(s=>s.name==c.name).reduce((a,s)=>a+deuda(s),0);
       ex=`Compró ${money(t)}${d?` · <span class="low">Debe ${money(d)}</span>`:''}`}
-    else{ex='Comprado: '+money(D.g.filter(g=>g.sup==c.name).reduce((a,g)=>a+g.amount,0))}
+    else{const dd=D.dp.filter(x=>x.sup==c.name).reduce((a,x)=>a+dpDebe(x),0);ex='Pagado: '+money(D.g.filter(g=>g.sup==c.name).reduce((a,g)=>a+g.amount,0))+(dd?` · <span class="low">Le debes ${money(dd)}</span>`:'')}
     return `<div class="card" style="margin-top:10px" onclick="pep('${k}','${c.id}')"><b>${esc(c.name)}</b><br><small>${esc(c.phone||'Sin teléfono')}${c.note?' · '+esc(c.note):''}</small><br><small>${ex}</small></div>`}).join('')||'<div class="empty">Aún no hay registros.</div>'}`;
 }
 function pep(k,id){
@@ -440,7 +449,8 @@ function vInforme(){
   <div class="st"><small>Gastos</small><b>${money(r.gastos)}</b></div>
   <div class="st"><small>Compras de mercancía</small><b>${money(r.compras)}</b></div>
   <div class="st"><small>Ganancia neta</small><b style="color:${r.neta>=0?'var(--ok)':'var(--er)'}">${money(r.neta)}</b></div>
-  <div class="st"><small>Por cobrar (separados)</small><b>${money(cob)}</b></div></div>
+  <div class="st"><small>Por cobrar (separados)</small><b>${money(cob)}</b></div>
+  <div class="st"><small>Por pagar (proveedores)</small><b>${money(D.dp.reduce((a,d)=>a+dpDebe(d),0))}</b></div></div>
   <div class="calc">Los abonos de los separados cuentan como venta el día que los recibes. Ganancia neta = vendido − costo de lo vendido − gastos. Las compras de mercancía ya quedan reflejadas en el costo de lo vendido, por eso no se restan otra vez.</div>`;
 }
 
@@ -540,7 +550,7 @@ function bkImport(inp){
     let d;
     try{d=JSON.parse(rd.result);if(!Array.isArray(d.p)||!Array.isArray(d.s))throw 0}catch(e){return alert('Ese archivo no es una copia válida de ROLI.')}
     ask('Esto reemplaza todo lo de este aparato por la copia ('+d.p.length+' productos, '+d.s.length+' separados). ¿Continuar?',()=>{
-      D=d;D.v=D.v||[];D.g=D.g||[];D.c=D.c||[];D.pr=D.pr||[];save();render();
+      D=d;D.v=D.v||[];D.g=D.g||[];D.c=D.c||[];D.pr=D.pr||[];D.dp=D.dp||[];save();render();
     },'Sí, restaurar');
   };
   rd.readAsText(f);
@@ -571,7 +581,7 @@ function doLogout(){
   ask('Se cerrará tu sesión y se borrarán los datos guardados en este aparato (siguen guardados en tu cuenta).',async()=>{
     unsubs.forEach(f=>f());unsubs=[];ready=false;cuid_=null;
     try{localStorage.removeItem('gb')}catch(e){}
-    D={p:[],s:[],v:[],g:[],c:[],pr:[],ver:2};last={};lastPh={};seenPh=new Set();cart=[];sub='';tab='inicio';
+    D={p:[],s:[],v:[],g:[],c:[],pr:[],dp:[],ver:2};last={};lastPh={};seenPh=new Set();cart=[];sub='';tab='inicio';
     render();
     try{await FB.Au.signOut(FB.auth)}catch(e){}
   },'Sí, cerrar sesión');
@@ -618,7 +628,7 @@ function subscribe(){
     Object.keys(docs).sort().forEach(k=>{
       if(k.startsWith('v_'))v.push(...JSON.parse(docs[k]));else if(k.startsWith('g_'))g.push(...JSON.parse(docs[k]));
     });
-    D={p:c.p||[],s:c.s||[],c:c.c||[],pr:c.pr||[],cn:c.cn||0,ver:2,v,g};
+    D={p:c.p||[],s:c.s||[],c:c.c||[],pr:c.pr||[],dp:c.dp||[],cn:c.cn||0,ver:2,v,g};
     D.p.forEach(p=>{if(ph[p.id])p.photo=ph[p.id];if(CATMAP[p.cat])p.cat=CATMAP[p.cat]});
     last=docs;saveLocal();done();render();
   },fail));
@@ -635,7 +645,7 @@ function subscribe(){
 function cloudPush(){
   if(!FB||!cuid_||!ready)return;
   const {F,db}=FB,docs={},b=F.writeBatch(db);let n=0;
-  docs.core=JSON.stringify({p:D.p.map(({photo,...r})=>r),s:D.s,c:D.c,pr:D.pr,cn:D.cn||0,ver:2});
+  docs.core=JSON.stringify({p:D.p.map(({photo,...r})=>r),s:D.s,c:D.c,pr:D.pr,dp:D.dp,cn:D.cn||0,ver:2});
   const grp=(arr,pre)=>{const m={};arr.forEach(x=>{const k=pre+String(x.date||'0000-00').slice(0,7);(m[k]=m[k]||[]).push(x)});Object.keys(m).forEach(k=>docs[k]=JSON.stringify(m[k]))};
   grp(D.v,'v_');grp(D.g,'g_');
   Object.keys(last).forEach(k=>{if((k.startsWith('v_')||k.startsWith('g_'))&&!(k in docs))docs[k]='[]'});
@@ -686,6 +696,66 @@ function cvShow(id){
   <div style="font-size:26px;font-weight:700;color:var(--pd);margin:8px 0">${money(p.price)}</div>${p.stock<1?'<p class="low">Agotado por ahora</p>':''}
   <button class="btn s full" onclick="$('#m').close()">Cerrar</button>`;
   $('#m').showModal();
+}
+
+/* ---------- DEUDAS POR PAGAR (mercancía a crédito) ---------- */
+const dpTotal=d=>d.items.reduce((a,i)=>a+i.cost*i.qty,0);
+const dpPaid=d=>d.pays.reduce((a,x)=>a+x.a,0);
+const dpSaldo=d=>dpTotal(d)-dpPaid(d);
+const dpDebe=d=>Math.max(0,dpSaldo(d));
+function vDeudas(){
+  const L=D.dp.filter(d=>d.items.length||d.pays.length),tot=L.reduce((a,d)=>a+dpDebe(d),0);
+  return `<h3 style="margin-top:0">Deudas por pagar</h3>
+  <div class="calc">Total que debes a proveedores: <b style="font-size:18px">${money(tot)}</b></div>
+  <p style="color:var(--m);font-size:14px">Cuando registres una compra de mercancía <b>a crédito</b>, queda aquí con sus productos y lo que debes. Cada pago que hagas baja la deuda.</p>
+  <button class="btn full" onclick="compra()">+ Compra de mercancía</button>
+  ${L.map(d=>`<div class="card" style="margin-top:10px" onclick="ddet('${d.id}')"><div class="row" style="justify-content:space-between"><b>🚚 ${esc(d.sup)}</b><span class="${dpSaldo(d)<=0?'gain':'low'}">${dpSaldo(d)<=0?'✔ Pagada':'Debes '+money(dpSaldo(d))}</span></div>
+   <small>${d.items.length} producto(s) · Total ${money(dpTotal(d))} · Pagado ${money(dpPaid(d))}</small>
+   <div class="bar"><div style="width:${dpTotal(d)?Math.min(100,dpPaid(d)/dpTotal(d)*100):0}%"></div></div></div>`).join('')||'<div class="empty">No tienes deudas por pagar.</div>'}`;
+}
+function ddet(id){
+  const d=D.dp.find(x=>x.id==id);if(!d)return;
+  $('#m').innerHTML=`<h3 style="margin-top:0">🚚 ${esc(d.sup)}</h3>
+  <b>Mercancía a crédito</b>
+  ${d.items.map((i,n)=>`<div class="li"><span>${esc(i.name)} x${i.qty}<br><small>${fmt(i.date)} · ${money(i.cost)} c/u</small></span><span>${money(i.cost*i.qty)} <button onclick="dirm('${id}',${n})">×</button></span></div>`).join('')||'<small>Sin productos</small>'}
+  <button class="btn s full" style="margin-top:8px" onclick="compraDe('${id}')">+ Agregar mercancía a crédito</button>
+  <div class="calc">Total: <b>${money(dpTotal(d))}</b> · Pagado: <b>${money(dpPaid(d))}</b><br>${dpSaldo(d)<0?'A tu favor':'Debes'}: <b style="color:${dpSaldo(d)>0?'var(--er)':'var(--ok)'}">${money(Math.abs(dpSaldo(d)))}</b></div>
+  <b style="display:block;margin-top:12px">Pagos al proveedor</b>
+  ${d.pays.map((x,n)=>`<div class="li"><span>${fmt(pdate(x))}</span><span>${money(x.a)} <button onclick="dpdel('${id}',${n})">×</button></span></div>`).join('')||'<small>Sin pagos</small>'}
+  <div class="row" style="margin-top:8px"><input id="dpa" type="number" min="0" inputmode="decimal" placeholder="Valor del pago"><button class="btn" onclick="dpay('${id}')">Pagar</button></div>
+  <div class="row" style="margin-top:14px"><button class="btn d" onclick="ddelete('${id}')">🗑 Quitar</button><button class="btn s full" onclick="$('#m').close()">Cerrar</button></div>`;
+  if(!$('#m').open)$('#m').showModal();
+}
+function compraDe(id){const d=D.dp.find(x=>x.id==id);$('#m').close();compra(d.sup)}
+function dirm(id,n){
+  const d=D.dp.find(x=>x.id==id),i=d.items[n],nt=dpTotal(d)-i.cost*i.qty;
+  if(nt<dpPaid(d))return alert('No puedes quitar este producto: ya pagaste '+money(dpPaid(d))+' y el total quedaría en '+money(nt)+'. Primero elimina o corrige un pago.');
+  ask('¿Quitar '+i.name+' x'+i.qty+' de la deuda? También se descuenta del inventario.',()=>{
+    d.items.splice(n,1);const p=D.p.find(x=>x.code==i.code);if(p)p.stock=Math.max(0,p.stock-i.qty);
+    save();ddet(id);render();
+  });
+}
+function dpay(id){
+  const d=D.dp.find(x=>x.id==id),a=+$('#dpa').value;
+  if(!(a>0))return;
+  if(a>dpDebe(d))return alert('El pago supera lo que debes ('+money(dpDebe(d))+').');
+  const pid=uid();
+  d.pays.push({id:pid,d:new Date().toLocaleDateString('es-CO'),iso:today(),a});
+  D.g.push({id:uid(),date:today(),concept:'Pago a '+d.sup,amount:a,kind:'compra',sup:d.sup,pid});
+  save();ddet(id);render();
+}
+function dpdel(id,n){
+  const d=D.dp.find(x=>x.id==id),x=d.pays[n];
+  ask('¿Eliminar este pago de '+money(x.a)+'?',()=>{
+    d.pays.splice(n,1);D.g=D.g.filter(g=>g.pid!=x.id);save();ddet(id);render();
+  },'Sí, eliminar');
+}
+function ddelete(id){
+  const d=D.dp.find(x=>x.id==id);
+  ask('¿Quitar esta deuda con sus pagos? El inventario no se modifica.',()=>{
+    d.pays.forEach(x=>{D.g=D.g.filter(g=>g.pid!=x.id)});
+    D.dp=D.dp.filter(x=>x.id!=id);save();$('#m').close();render();
+  });
 }
 
 /* ---------- ESCÁNER ---------- */
