@@ -246,7 +246,9 @@ function sdet(id){
   <div class="row" style="margin-top:8px"><input id="dv" type="number" min="0" inputmode="decimal" placeholder="Valor que debe"><button class="btn" onclick="dadd('${id}')">Agregar</button></div>
   <div class="calc">Total: <b>${money(total(s))}</b> · Abonado: <b>${money(pagado(s))}</b><br>${saldo(s)<0?'A favor del cliente':'Saldo'}: <b style="color:${saldo(s)>0?'var(--er)':'var(--ok)'}">${money(Math.abs(saldo(s)))}</b></div>
   <b style="display:block;margin-top:12px">Abonos</b>
-  ${s.pays.map((x,n)=>`<div class="li"><span>${x.d}</span><span>${money(x.a)} <button style="color:var(--pd);font-size:16px" onclick="rAbono('${id}',${n})">🧾</button><button onclick="adel('${id}',${n})">×</button></span></div>`).join('')||'<small>Sin abonos</small>'}
+  ${s.pays.map((x,n)=>`<div class="li"><span>${x.d}${x.fac?' <small style="color:var(--pd)">· factura '+money(x.fac.amt??x.a)+(x.a>(x.fac.amt??x.a)?' + capital '+money(x.a-(x.fac.amt??x.a)):'')+'</small>':''}</span><span>${money(x.a)} <button style="color:var(--pd);font-size:16px" onclick="rAbono('${id}',${n})">🧾</button><button onclick="adel('${id}',${n})">×</button></span></div>`).join('')||'<small>Sin abonos</small>'}
+  <label>¿A dónde va esta plata?</label>
+  <select id="abd"><option value="">${s.rev?'Entra a capital':'Entra a capital con ganancias'}</option>${D.dp.filter(d=>dpDebe(d)>0).map(d=>`<option value="${d.id}" ${s.dest==d.id?'selected':''}>Pagar factura: ${esc(d.sup)} (debes ${money(dpDebe(d))})</option>`).join('')}</select>
   <div class="row" style="margin-top:8px"><input id="ab" type="number" min="0" inputmode="decimal" placeholder="Valor del abono"><button class="btn" onclick="aadd('${id}')">Abonar</button></div>
   <div class="row" style="margin-top:14px">
   ${saldo(s)<=0&&s.items.length?`<button class="btn full" onclick="sdone('${id}')">Entregar y cerrar</button>`:''}
@@ -280,12 +282,24 @@ function irm(id,n){
   s.items.splice(n,1);const p=D.p.find(x=>x.code==it.code);
   if(p)p.stock++;save();sdet(id);render();
 }
-function adel(id,n){const s=D.s.find(x=>x.id==id);ask('¿Eliminar este abono de '+money(s.pays[n].a)+'?',()=>{s.pays.splice(n,1);save();sdet(id);render()},'Sí, eliminar')}
+function adel(id,n){const s=D.s.find(x=>x.id==id);ask('¿Eliminar este abono de '+money(s.pays[n].a)+'?',()=>{const x=s.pays.splice(n,1)[0];if(x&&x.fac){const d=D.dp.find(y=>y.id==x.fac.dp);if(d)d.pays=d.pays.filter(p=>p.id!=x.fac.pid);D.g=D.g.filter(g=>g.pid!=x.fac.pid)}save();sdet(id);render()},'Sí, eliminar')}
 function aadd(id){
   const s=D.s.find(x=>x.id==id),a=+$('#ab').value;
   if(!(a>0))return;
   if(a>saldo(s))return alert('El abono supera el saldo.');
-  s.pays.push({d:new Date().toLocaleDateString('es-CO'),iso:today(),a});save();sdet(id);render();showR(rcptAbono(s,s.pays.length-1));
+  const dest=$('#abd')?$('#abd').value:'';let fac,split=0;
+  s.dest=dest;
+  if(dest){
+    const d=D.dp.find(x=>x.id==dest);if(!d)return;
+    const pay=Math.min(a,dpDebe(d));
+    if(!(pay>0))return alert('Esa factura ya está pagada.');
+    const pid=uid();
+    d.pays.push({id:pid,d:new Date().toLocaleDateString('es-CO'),iso:today(),a:pay,from:s.name});
+    D.g.push({id:uid(),date:today(),concept:'Pago a '+d.sup+' (abono de '+s.name+')',amount:pay,kind:'compra',sup:d.sup,pid});
+    fac={dp:d.id,pid,amt:pay};split=a-pay;
+  }
+  s.pays.push({d:new Date().toLocaleDateString('es-CO'),iso:today(),a,...(fac?{fac}:{})});save();sdet(id);render();showR(rcptAbono(s,s.pays.length-1));
+  if(fac)alert('De este abono, '+money(fac.amt)+' fueron a pagar la factura'+(split>0?' (quedó pagada) y los otros '+money(split)+' entraron a capital.':'.'));
 }
 function sdone(id){
   const s=D.s.find(x=>x.id==id);
@@ -742,7 +756,7 @@ function ddet(id){
   <button class="btn s full" style="margin-top:8px" onclick="compraDe('${id}')">+ Agregar mercancía a crédito</button>
   <div class="calc">Total: <b>${money(dpTotal(d))}</b> · Pagado: <b>${money(dpPaid(d))}</b><br>${dpSaldo(d)<0?'A tu favor':'Debes'}: <b style="color:${dpSaldo(d)>0?'var(--er)':'var(--ok)'}">${money(Math.abs(dpSaldo(d)))}</b></div>
   <b style="display:block;margin-top:12px">Pagos al proveedor</b>
-  ${d.pays.map((x,n)=>`<div class="li"><span>${fmt(pdate(x))}</span><span>${money(x.a)} <button onclick="dpdel('${id}',${n})">×</button></span></div>`).join('')||'<small>Sin pagos</small>'}
+  ${d.pays.map((x,n)=>`<div class="li"><span>${fmt(pdate(x))}${x.from?' <small style="color:var(--pd)">· abono de '+esc(x.from)+'</small>':''}</span><span>${money(x.a)} <button onclick="dpdel('${id}',${n})">×</button></span></div>`).join('')||'<small>Sin pagos</small>'}
   <div class="row" style="margin-top:8px"><input id="dpa" type="number" min="0" inputmode="decimal" placeholder="Valor del pago"><button class="btn" onclick="dpay('${id}')">Pagar</button></div>
   <div class="row" style="margin-top:14px"><button class="btn d" onclick="ddelete('${id}')">🗑 Quitar</button><button class="btn s full" onclick="$('#m').close()">Cerrar</button></div>`;
   if(!$('#m').open)$('#m').showModal();
