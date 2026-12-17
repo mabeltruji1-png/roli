@@ -210,20 +210,25 @@ const pagado=s=>s.pays.reduce((a,x)=>a+x.a,0);
 const saldo=s=>total(s)-pagado(s);
 const deuda=s=>Math.max(0,saldo(s));
 function layaways(){
-  return `<div class="row" style="justify-content:space-between"><h3 style="margin:0">Separados</h3><button class="btn" onclick="snew()">+ Nuevo</button></div>
+  return `<div class="row" style="justify-content:space-between"><h3 style="margin:0">Separados</h3><div class="row"><button class="btn s" onclick="snew(true)">+ Revendedora</button><button class="btn" onclick="snew()">+ Nuevo</button></div></div>
   ${D.s.length?D.s.map(s=>{const pc=total(s)?Math.min(100,pagado(s)/total(s)*100):0;return `<div class="card" style="margin-top:10px" onclick="sdet('${s.id}')">
-   <div class="row" style="justify-content:space-between"><b>👤 ${esc(s.name)}</b><span class="${saldo(s)<=0&&s.items.length?'gain':''}">${saldo(s)<0?'Abonos de más '+money(-saldo(s)):saldo(s)==0&&s.items.length?'✔ Pagado':'Saldo '+money(saldo(s))}</span></div>
+   <div class="row" style="justify-content:space-between"><b>👤 ${esc(s.name)}${s.rev?` <small style="color:var(--pd)">· Revendedora -${s.rev.d}%</small>`:''}</b><span class="${saldo(s)<=0&&s.items.length?'gain':''}">${saldo(s)<0?'Abonos de más '+money(-saldo(s)):saldo(s)==0&&s.items.length?'✔ Pagado':'Saldo '+money(saldo(s))}</span></div>
    <small>${s.items.length} producto(s) · Total ${money(total(s))} · Abonado ${money(pagado(s))}</small>${dueTag(s)?'<br><small>'+dueTag(s)+'</small>':''}
    <div class="bar"><div style="width:${pc}%"></div></div><button class="btn d" style="margin-top:8px;padding:6px 12px" onclick="event.stopPropagation();scancel('${s.id}')">🗑 Quitar</button></div>`}).join(''):'<div class="empty">Aún no hay separados.</div>'}`;
 }
-function snew(){
-  $('#m').innerHTML=`<h3 style="margin-top:0">Nuevo separado</h3><label>Nombre del cliente</label><input id="sn" list="cl" oninput="fillPh()">${custDL()}<label>Teléfono (para recordatorios)</label><input id="sp" type="tel" inputmode="tel"><label>Fecha de pago (solo para ti)</label><input id="sd" type="date">
+let newRev=false;
+function snew(rev){
+  newRev=!!rev;
+  $('#m').innerHTML=`<h3 style="margin-top:0">${rev?'Nueva revendedora':'Nuevo separado'}</h3><label>Nombre del cliente</label><input id="sn" list="cl" oninput="fillPh()">${custDL()}<label>Teléfono (para recordatorios)</label><input id="sp" type="tel" inputmode="tel"><label>Fecha de pago (solo para ti)</label><input id="sd" type="date">
+  ${rev?`<label>Descuento para la revendedora (%)</label>
+  <div class="row"><input id="sdp" type="number" min="0" max="100" inputmode="decimal" value="25"><button class="btn s" onclick="$('#sdp').value=25">25%</button><button class="btn s" onclick="$('#sdp').value=30">30%</button></div>
+  <p style="color:var(--m);font-size:13px;margin:8px 0 0">Los productos se cargan con este descuento y todo lo que ella pague entra como capital, sin ganancia.</p>`:''}
   <div class="row" style="margin-top:14px"><button class="btn full" onclick="screate()">Crear</button><button class="btn s" onclick="$('#m').close()">Cerrar</button></div>`;
   $('#m').showModal();
 }
 function screate(){
   const n=$('#sn').value.trim();if(!n)return;
-  const s={id:uid(),name:n,phone:$('#sp').value.trim(),due:$('#sd').value,items:[],pays:[]};
+  const s={id:uid(),name:n,phone:$('#sp').value.trim(),due:$('#sd').value,items:[],pays:[],...(newRev?{rev:{d:Math.min(100,Math.max(0,+$('#sdp').value||0))}}:{})};
   if(!D.c.some(c=>c.name==n))D.c.push({id:uid(),name:n,phone:s.phone,note:''});
   D.s.push(s);save();render();sdet(s.id);
 }
@@ -232,6 +237,7 @@ function sdet(id){
   $('#m').innerHTML=`<h3 style="margin-top:0">👤 ${esc(s.name)}</h3>
   <div class="row"><div><label>Teléfono</label><input type="tel" inputmode="tel" value="${esc(s.phone||'')}" onchange="sset('${id}','phone',this.value)"></div><div><label>Fecha de pago</label><input type="date" value="${s.due||''}" onchange="sset('${id}','due',this.value)"></div></div>
   <div class="row" style="margin:8px 0 12px"><button class="btn s full" onclick="remind('${id}','wa')">📲 Recordar por WhatsApp</button><button class="btn s full" onclick="remind('${id}','sms')">💬 SMS</button></div>
+  ${s.rev?`<div class="calc" style="margin:0 0 10px">Revendedora · descuento <input type="number" min="0" max="100" inputmode="decimal" value="${s.rev.d}" style="width:70px;padding:6px 8px" onchange="srev('${id}',this.value)"> %<br><small>Todo lo que pague entra como capital, sin ganancia.</small></div>`:''}
   <b>Productos (cada uno por separado)</b>
   ${s.items.map((i,n)=>`<div class="li"><span>${esc(i.name)}${i.code?`<br><small>Cód: ${esc(i.code)}</small>`:''}</span><span>${money(i.price)} ${i.prev!==undefined?`<button style="color:var(--pd);font-size:16px" onclick="rItem('${id}',${n})">🧾</button>`:''}<button onclick="irm('${id}',${n})">×</button></span></div>`).join('')||'<div class="empty">Sin productos</div>'}
   <div class="row" style="margin-top:8px"><input id="ic" placeholder="Código del producto"><button class="btn s" onclick="scan(c=>{$('#ic').value=c;$('#m').showModal()})">📷</button><button class="btn" onclick="iadd('${id}')">Agregar</button></div>
@@ -252,7 +258,7 @@ function iadd(id){
   const p=D.p.find(x=>x.code==c);
   if(!p)return alert('No existe ese código.');
   if(p.stock<1)return alert('Sin stock.');
-  const it={code:p.code,name:p.name,price:p.price,cost:p.cost,prev:deuda(s),date:today()};
+  const it={code:p.code,name:p.name,price:s.rev?+(p.price*(1-s.rev.d/100)).toFixed(2):p.price,cost:p.cost,...(s.rev?{list:p.price}:{}),prev:deuda(s),date:today()};
   p.stock--;s.items.push(it);it.after=deuda(s);save();sdet(id);render();showR(rcptAgregado(s,it));
 }
 function dadd(id){
@@ -260,6 +266,13 @@ function dadd(id){
   if(!(v>0))return alert('Escribe el valor que debe.');
   const it={code:'',name:c,price:v,cost:0,prev:deuda(s),date:today()};
   s.items.push(it);it.after=deuda(s);save();sdet(id);render();showR(rcptAgregado(s,it));
+}
+function srev(id,v){
+  const s=D.s.find(x=>x.id==id),d=Math.min(100,Math.max(0,+v||0));
+  const items=s.items.map(i=>i.code?{...i,list:i.list??i.price,price:+((i.list??i.price)*(1-d/100)).toFixed(2)}:i);
+  const nt=items.reduce((a,i)=>a+i.price,0);
+  if(nt<pagado(s)){alert('Con ese descuento el total ('+money(nt)+') quedaría por debajo de lo abonado ('+money(pagado(s))+'). Corrige un abono primero.');sdet(id);return}
+  s.rev.d=d;s.items=items;save();sdet(id);render();
 }
 function irm(id,n){
   const s=D.s.find(x=>x.id==id),it=s.items[n];
@@ -276,7 +289,7 @@ function aadd(id){
 }
 function sdone(id){
   const s=D.s.find(x=>x.id==id);
-  const v={id:uid(),date:today(),cust:s.name,method:'Separado',pays:s.pays,items:s.items.map(i=>({code:i.code,name:i.name,price:i.price,cost:i.cost??(D.p.find(p=>p.code==i.code)||{}).cost??0,qty:1}))};D.v.push(v);
+  const v={id:uid(),date:today(),cust:s.name,method:'Separado',rev:!!s.rev,pays:s.pays,items:s.items.map(i=>({code:i.code,name:i.name,price:i.price,cost:i.cost??(D.p.find(p=>p.code==i.code)||{}).cost??0,qty:1}))};D.v.push(v);
   D.s=D.s.filter(x=>x.id!=id);save();$('#m').close();render();showR(rcptVenta(v));
 }
 function scancel(id){
@@ -299,34 +312,36 @@ const dl=id=>`<datalist id="${id}">${D.p.map(p=>`<option value="${esc(p.code)}">
 const custDL=()=>`<datalist id="cl">${D.c.map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist>`;
 const pdate=x=>x.iso||(x.d?x.d.split('/').reverse().map((n,i)=>i?n.padStart(2,'0'):n).join('-'):'');
 function rep(per){
-  let ventas=0,costo=0;
+  let ventas=0,costo=0,cap=0;
   const G=D.g.filter(g=>inP(g.date,per));
   const ratio=(items,tot)=>tot>0?items.reduce((a,i)=>a+(i.cost||0)*(i.qty||1),0)/tot:0;
   D.v.forEach(v=>{
     if(v.method=='Separado'&&v.pays){
-      const r=ratio(v.items,vtot(v));
-      v.pays.filter(x=>inP(pdate(x),per)).forEach(x=>{ventas+=x.a;costo+=x.a*r});
+      const r=v.rev?1:ratio(v.items,vtot(v));
+      v.pays.filter(x=>inP(pdate(x),per)).forEach(x=>{ventas+=x.a;costo+=x.a*r;if(v.rev)cap+=x.a});
     }else if(inP(v.date,per)){ventas+=vtot(v);costo+=vcost(v)}
   });
   D.s.forEach(s=>{
-    const r=ratio(s.items.map(i=>({...i,cost:i.cost??(D.p.find(p=>p.code==i.code)||{}).cost??0})),total(s));
-    s.pays.filter(x=>inP(pdate(x),per)).forEach(x=>{ventas+=x.a;costo+=x.a*r});
+    const r=s.rev?1:ratio(s.items.map(i=>({...i,cost:i.cost??(D.p.find(p=>p.code==i.code)||{}).cost??0})),total(s));
+    s.pays.filter(x=>inP(pdate(x),per)).forEach(x=>{ventas+=x.a;costo+=x.a*r;if(s.rev)cap+=x.a});
   });
   const compras=G.filter(g=>g.kind=='compra').reduce((a,g)=>a+g.amount,0);
   const gastos=G.filter(g=>g.kind!='compra').reduce((a,g)=>a+g.amount,0);
-  return {ventas,costo,compras,gastos,neta:ventas-costo-gastos};
+  return {ventas,costo,compras,gastos,cap,neta:ventas-costo-gastos};
 }
 
 /* ---------- VENDER ---------- */
 let cart=[],vcust='',vmeth='Efectivo';
 function sell(){
-  const t=cart.reduce((a,i)=>a+i.price*i.qty,0);
+  const t=cart.reduce((a,i)=>a+cp(i)*i.qty,0);
   const hoy=movHoy();
   return `<h3 style="margin-top:0">Registrar venta</h3>
   <div class="row"><input id="vc" list="pc" placeholder="Código o nombre del producto" onkeydown="if(event.key=='Enter')cadd()">${dl('pc')}
   <button class="btn s" onclick="scan(c=>{$('#vc').value=c;cadd()})">📷</button><button class="btn" onclick="cadd()">+</button></div>
-  ${cart.map((i,n)=>`<div class="li"><span>${esc(i.name)}<br><small>${money(i.price)} c/u</small></span>
-   <span><button onclick="cq(${n},-1)">−</button> ${i.qty} <button style="color:var(--pd)" onclick="cq(${n},1)">+</button> <b>${money(i.price*i.qty)}</b> <button onclick="cq(${n},-99)">×</button></span></div>`).join('')||'<div class="empty">Agrega productos a la venta</div>'}
+  ${cart.map((i,n)=>`<div class="li"><span>${esc(i.name)}<br><small>${i.desc?`<s>${money(i.price)}</s> `:''}${money(cp(i))} c/u</small>
+   <span style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:13px;color:var(--m)">Descuento <input type="number" min="0" max="100" inputmode="decimal" placeholder="0" value="${i.desc||''}" style="width:70px;padding:6px 8px" onchange="cdesc(${n},this.value)"> %</span></span>
+   <span><button onclick="cq(${n},-1)">−</button> ${i.qty} <button style="color:var(--pd)" onclick="cq(${n},1)">+</button> <b>${money(cp(i)*i.qty)}</b> <button onclick="cq(${n},-99)">×</button></span></div>`).join('')||'<div class="empty">Agrega productos a la venta</div>'}
+  ${cart.length>1?`<div class="row" style="margin-top:8px"><input id="dall" type="number" min="0" max="100" inputmode="decimal" placeholder="Descuento a toda la venta (%)"><button class="btn s" onclick="dallApply()">Aplicar</button></div>`:''}
   <div class="row" style="margin-top:10px"><input list="cl" placeholder="Cliente (opcional)" value="${esc(vcust)}" oninput="vcust=this.value">${custDL()}
   <select style="width:auto" onchange="vmeth=this.value">${['Efectivo','Transferencia','Tarjeta'].map(m=>`<option ${vmeth==m?'selected':''}>${m}</option>`).join('')}</select></div>
   <div class="calc">Total: <b style="font-size:18px">${money(t)}</b></div>
@@ -343,6 +358,9 @@ function movHoy(){
   D.s.forEach(s=>s.pays.filter(x=>pdate(x)==t).forEach(x=>L.push({t:'Abono · '+s.name,sub:'Separado',a:x.a})));
   return L.reverse();
 }
+const cp=i=>+(i.price*(1-(i.desc||0)/100)).toFixed(2);
+function cdesc(n,v){cart[n].desc=Math.min(100,Math.max(0,+v||0));render()}
+function dallApply(){const v=Math.min(100,Math.max(0,+$('#dall').value||0));cart.forEach(i=>i.desc=v);render()}
 function cadd(){
   const c=$('#vc').value.trim().toLowerCase();if(!c)return;
   let p=D.p.find(x=>x.code.toLowerCase()==c);
@@ -359,7 +377,7 @@ function cq(n,d){const i=cart[n],p=D.p.find(x=>x.code==i.code);
 function vdone(){
   if(!cart.length)return alert('Agrega al menos un producto.');
   cart.forEach(i=>{const p=D.p.find(x=>x.code==i.code);if(p)p.stock-=i.qty});
-  const v={id:uid(),date:today(),cust:vcust.trim(),method:vmeth,items:cart};D.v.push(v);
+  const v={id:uid(),date:today(),cust:vcust.trim(),method:vmeth,items:cart.map(i=>({code:i.code,name:i.name,price:cp(i),cost:i.cost,qty:i.qty,...(i.desc?{desc:i.desc,orig:i.price}:{})}))};D.v.push(v);
   cart=[];vcust='';save();render();showR(rcptVenta(v));
 }
 function vdel(id){ask('¿Anular esta venta? Los productos vuelven al inventario.',()=>vdel2(id),'Sí, anular')}
@@ -452,8 +470,9 @@ function vInforme(){
   <div class="st"><small>Compras de mercancía</small><b>${money(r.compras)}</b></div>
   <div class="st"><small>Ganancia neta</small><b style="color:${r.neta>=0?'var(--ok)':'var(--er)'}">${money(r.neta)}</b></div>
   <div class="st"><small>Por cobrar (separados)</small><b>${money(cob)}</b></div>
-  <div class="st"><small>Por pagar (proveedores)</small><b>${money(D.dp.reduce((a,d)=>a+dpDebe(d),0))}</b></div></div>
-  <div class="calc">Los abonos de los separados cuentan como venta el día que los recibes. Ganancia neta = vendido − costo de lo vendido − gastos. Las compras de mercancía ya quedan reflejadas en el costo de lo vendido, por eso no se restan otra vez.</div>`;
+  <div class="st"><small>Por pagar (proveedores)</small><b>${money(D.dp.reduce((a,d)=>a+dpDebe(d),0))}</b></div>
+  <div class="st"><small>Capital de revendedoras</small><b>${money(r.cap)}</b></div></div>
+  <div class="calc">Los abonos de los separados cuentan como venta el día que los recibes. Lo que pagan las revendedoras cuenta como venta, pero todo es capital, sin ganancia. Ganancia neta = vendido − costo de lo vendido − gastos. Las compras de mercancía ya quedan reflejadas en el costo de lo vendido, por eso no se restan otra vez.</div>`;
 }
 
 /* ---------- RECORDATORIOS DE COBRO ---------- */
@@ -495,7 +514,7 @@ function rcptVenta(v){
   else rows.push(['Forma de pago',v.method]);
   const c=D.c.find(x=>x.name==v.cust);
   return {title:sep?'Comprobante de entrega':'Comprobante de venta',no:rno(v),date:fmt(v.date),cust:v.cust,phone:c&&c.phone,
-    lines:v.items.map(i=>[i.name+(i.qty>1?' x'+i.qty:''),i.price*i.qty]),rows};
+    lines:v.items.map(i=>[i.name+(i.qty>1?' x'+i.qty:'')+(i.desc?' (-'+i.desc+'%)':''),i.price*i.qty]),rows};
 }
 function rcptAbono(s,n){
   const x=s.pays[n],ab=s.pays.slice(0,n+1).reduce((a,p)=>a+p.a,0);
