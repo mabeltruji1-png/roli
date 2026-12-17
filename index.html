@@ -36,6 +36,7 @@ h3{margin:18px 0 8px}
 nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--l);display:flex;justify-content:space-around;padding:8px 0 calc(12px + env(safe-area-inset-bottom,0px))}
 nav button{background:none;border:0;color:var(--m);font-size:12px;cursor:pointer}nav button i{display:block;font-style:normal;font-size:22px}nav button.on{color:var(--pd);font-weight:700}
 dialog{border:0;border-radius:22px;padding:18px;width:min(94vw,520px);max-height:90vh}
+dialog.full{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;padding-top:calc(14px + env(safe-area-inset-top,0px));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 dialog::backdrop{background:#0006}
 label{font-size:12px;color:var(--m);display:block;margin:10px 0 3px}
 .calc{background:var(--l);border-radius:14px;padding:10px;margin-top:10px;font-size:14px}
@@ -209,20 +210,22 @@ const total=s=>s.items.reduce((a,i)=>a+i.price*(i.qty||1),0);
 const pagado=s=>s.pays.reduce((a,x)=>a+x.a,0);
 const saldo=s=>total(s)-pagado(s);
 const deuda=s=>Math.max(0,saldo(s));
+let sq='',pq='';
 function layaways(){
-  return `<div class="row" style="justify-content:space-between"><h3 style="margin:0">Separados</h3><div class="row"><button class="btn s" onclick="snew(true)">+ Revendedora</button><button class="btn" onclick="snew()">+ Nuevo</button></div></div>
-  ${D.s.length?D.s.map(s=>{const pc=total(s)?Math.min(100,pagado(s)/total(s)*100):0;return `<div class="card" style="margin-top:10px" onclick="fixId='';showAllId='';sdet('${s.id}')">
-   <div class="row" style="justify-content:space-between"><b>👤 ${esc(s.name)}${s.rev?` <small style="color:var(--pd)">· Revendedora -${s.rev.d}%</small>`:''}</b><span class="${saldo(s)<=0&&s.items.length?'gain':''}">${saldo(s)<0?'Abonos de más '+money(-saldo(s)):saldo(s)==0&&s.items.length?'✔ Pagado':'Saldo '+money(saldo(s))}</span></div>
+  return `<div class="row" style="justify-content:space-between"><h3 style="margin:0">Separados</h3><div class="row"><button class="btn s" onclick="snew(true)">+ Revendedores</button><button class="btn" onclick="snew()">+ Nuevo</button></div></div>
+  <div class="row" style="margin-top:10px"><input id="sqi" placeholder="Buscar cliente..." value="${esc(sq)}" onkeydown="if(event.key=='Enter'){sq=this.value;render()}"><button class="btn" onclick="sq=$('#sqi').value;render()">🔍</button></div>
+  ${D.s.length?D.s.filter(s=>!sq.trim()||(s.name+' '+(s.phone||'')).toLowerCase().includes(sq.trim().toLowerCase())).map(s=>{const pc=total(s)?Math.min(100,pagado(s)/total(s)*100):0;return `<div class="card" style="margin-top:10px" onclick="fixId='';showAllId='';sdet('${s.id}')">
+   <div class="row" style="justify-content:space-between"><b>👤 ${esc(s.name)}${s.rev?` <small style="color:var(--pd)">· Revendedor -${s.rev.d}%</small>`:''}</b><span class="${saldo(s)<=0&&s.items.length?'gain':''}">${saldo(s)<0?'Abonos de más '+money(-saldo(s)):saldo(s)==0&&s.items.length?'✔ Pagado':'Saldo '+money(saldo(s))}</span></div>
    <small>${s.items.length} producto(s) · Total ${money(total(s))} · Abonado ${money(pagado(s))}</small>${dueTag(s)?'<br><small>'+dueTag(s)+'</small>':''}
-   <div class="bar"><div style="width:${pc}%"></div></div><button class="btn d" style="margin-top:8px;padding:6px 12px" onclick="event.stopPropagation();scancel('${s.id}')">🗑 Quitar</button></div>`}).join(''):'<div class="empty">Aún no hay separados.</div>'}`;
+   <div class="bar"><div style="width:${pc}%"></div></div><button class="btn d" style="margin-top:8px;padding:6px 12px" onclick="event.stopPropagation();scancel('${s.id}')">🗑 Quitar</button></div>`}).join('')||'<div class="empty">No hay separados con ese nombre.</div>':'<div class="empty">Aún no hay separados.</div>'}`;
 }
 let newRev=false;
 function snew(rev){
   newRev=!!rev;
-  $('#m').innerHTML=`<h3 style="margin-top:0">${rev?'Nueva revendedora':'Nuevo separado'}</h3><label>Nombre del cliente</label><input id="sn" list="cl" oninput="fillPh()">${custDL()}<label>Teléfono (para recordatorios)</label><input id="sp" type="tel" inputmode="tel"><label>Fecha de pago (solo para ti)</label><input id="sd" type="date">
-  ${rev?`<label>Descuento para la revendedora (%)</label>
+  $('#m').innerHTML=`<h3 style="margin-top:0">${rev?'Nuevo revendedor':'Nuevo separado'}</h3><label>Nombre del cliente</label><input id="sn" list="cl" oninput="fillPh()">${custDL()}<label>Teléfono (para recordatorios)</label><input id="sp" type="tel" inputmode="tel"><label>Fecha de pago (solo para ti)</label><input id="sd" type="date">
+  ${rev?`<label>Descuento para el revendedor (%)</label>
   <div class="row"><input id="sdp" type="number" min="0" max="100" inputmode="decimal" value="25"><button class="btn s" onclick="$('#sdp').value=25">25%</button><button class="btn s" onclick="$('#sdp').value=30">30%</button></div>
-  <p style="color:var(--m);font-size:13px;margin:8px 0 0">Los productos se cargan con este descuento y todo lo que ella pague entra como capital, sin ganancia.</p>`:''}
+  <p style="color:var(--m);font-size:13px;margin:8px 0 0">Los productos se cargan con este descuento y todo lo que pague entra como capital, sin ganancia.</p>`:''}
   <div class="row" style="margin-top:14px"><button class="btn full" onclick="screate()">Crear</button><button class="btn s" onclick="$('#m').close()">Cerrar</button></div>`;
   $('#m').showModal();
 }
@@ -238,24 +241,27 @@ function sdet(id){
   const fx=fixId==id,all=showAllId==id||s.items.length<=4;
   const rows=s.items.map((i,n)=>[i,n]),shown=all?rows:rows.slice(-3),hid=rows.length-shown.length;
   const hidSum=rows.slice(0,hid).reduce((a,[i])=>a+i.price*(i.qty||1),0);
-  $('#m').innerHTML=`<h3 style="margin-top:0">👤 ${esc(s.name)}</h3>
+  $('#m').classList.add('full');
+  $('#m').innerHTML=`<button class="back" autofocus onclick="$('#m').close()">← Volver</button>
+  <h3 style="margin-top:0">👤 ${esc(s.name)}</h3>
   <div class="row"><div><label>Teléfono</label><input type="tel" inputmode="tel" value="${esc(s.phone||'')}" onchange="sset('${id}','phone',this.value)"></div><div><label>Fecha de pago</label><input type="date" value="${s.due||''}" onchange="sset('${id}','due',this.value)"></div></div>
   <div class="row" style="margin:8px 0 12px"><button class="btn s full" onclick="remind('${id}','wa')">📲 Recordar por WhatsApp</button><button class="btn s full" onclick="remind('${id}','sms')">💬 SMS</button></div>
-  ${s.rev?`<div class="calc" style="margin:0 0 10px">Revendedora · descuento <input type="number" min="0" max="100" inputmode="decimal" value="${s.rev.d}" style="width:70px;padding:6px 8px" onchange="srev('${id}',this.value)"> %<br><small>Todo lo que pague entra como capital, sin ganancia.</small></div>`:''}
+  ${s.rev?`<div class="calc" style="margin:0 0 10px">Revendedor · descuento <input type="number" min="0" max="100" inputmode="decimal" value="${s.rev.d}" style="width:70px;padding:6px 8px" onchange="srev('${id}',this.value)"> %<br><small>Todo lo que pague entra como capital, sin ganancia.</small></div>`:''}
   <b>Productos</b>
   ${hid?`<button class="btn s full" style="margin:6px 0" onclick="showAllId='${id}';sdet('${id}')">Ver los ${hid} anteriores (${money(hidSum)})</button>`:''}
-  ${shown.map(([i,n])=>`<div class="li"><span>${esc(i.name)}${(i.qty||1)>1?' x'+i.qty:''}${i.code?`<br><small>Cód: ${esc(i.code)}</small>`:''}</span><span>${money(i.price*(i.qty||1))} ${i.prev!==undefined?`<button style="color:var(--pd);font-size:16px" onclick="rItem('${id}',${n})">🧾</button>`:''}${fx?`<button onclick="irm('${id}',${n})">×</button>`:''}</span></div>`).join('')||'<div class="empty">Sin productos</div>'}
+  ${shown.map(([i,n])=>`<div class="li"><span>${esc(i.name)}${(i.qty||1)>1?' x'+i.qty:''}${i.d!==undefined?` <small style="color:var(--pd)">-${i.d}%</small>`:''}${i.code?`<br><small>Cód: ${esc(i.code)}</small>`:''}</span><span>${money(i.price*(i.qty||1))} ${i.prev!==undefined?`<button style="color:var(--pd);font-size:16px" onclick="rItem('${id}',${n})">🧾</button>`:''}${fx?`<button onclick="irm('${id}',${n})">×</button>`:''}</span></div>`).join('')||'<div class="empty">Sin productos</div>'}
   ${showAllId==id&&s.items.length>4?`<button class="btn s full" style="margin:6px 0" onclick="showAllId='';sdet('${id}')">Ver menos</button>`:''}
-  <label>Producto (código) y cantidad</label>
-  <div class="row"><input id="ic" placeholder="Código del producto"><input id="iq" type="number" min="1" inputmode="numeric" value="1" style="width:64px;flex:none"><button class="btn s" onclick="scan(c=>{$('#ic').value=c;$('#m').showModal()})">📷</button><button class="btn" onclick="iadd('${id}')">Agregar</button></div>
+  <label>Producto (código)${s.rev?', cantidad y descuento %':' y cantidad'}</label>
+  <div class="row"><input id="ic" placeholder="Código del producto"><input id="iq" type="number" min="1" inputmode="numeric" value="1" style="width:64px;flex:none">${s.rev?`<input id="idp" type="number" min="0" max="100" inputmode="decimal" value="${s.rev.d}" style="width:64px;flex:none">`:''}<button class="btn s" onclick="scan(c=>{$('#ic').value=c;$('#m').showModal()})">📷</button><button class="btn" onclick="iadd('${id}')">Agregar</button></div>
   <label>O agrega una deuda anterior (sin producto)</label>
   <input id="dc" placeholder="Concepto (ej: Deuda anterior)">
   <div class="row" style="margin-top:8px"><input id="dv" type="number" min="0" inputmode="decimal" placeholder="Valor que debe"><button class="btn" onclick="dadd('${id}')">Agregar</button></div>
   <div class="calc">Total: <b>${money(total(s))}</b> · Abonado: <b>${money(pagado(s))}</b><br>${saldo(s)<0?'A favor del cliente':'Saldo'}: <b style="color:${saldo(s)>0?'var(--er)':'var(--ok)'}">${money(Math.abs(saldo(s)))}</b></div>
   <b style="display:block;margin-top:12px">Abonos</b>
-  ${s.pays.map((x,n)=>`<div class="li"><span>${x.d}${x.fac?' <small style="color:var(--pd)">· factura '+money(x.fac.amt??x.a)+(x.a>(x.fac.amt??x.a)?' + capital '+money(x.a-(x.fac.amt??x.a)):'')+'</small>':''}</span><span>${money(x.a)} <button style="color:var(--pd);font-size:16px" onclick="rAbono('${id}',${n})">🧾</button>${fx?`<button onclick="adel('${id}',${n})">×</button>`:''}</span></div>`).join('')||'<small>Sin abonos</small>'}
+  ${s.pays.map((x,n)=>`<div class="li"><span>${x.d}${x.fac?' <small style="color:var(--pd)">· '+(x.fac.g?'ganancia a factura ':'factura ')+money(x.fac.amt??x.a)+(x.a>(x.fac.amt??x.a)?' + capital '+money(x.a-(x.fac.amt??x.a)):'')+'</small>':''}</span><span>${money(x.a)} <button style="color:var(--pd);font-size:16px" onclick="rAbono('${id}',${n})">🧾</button>${fx?`<button onclick="adel('${id}',${n})">×</button>`:''}</span></div>`).join('')||'<small>Sin abonos</small>'}
   <label>¿A dónde va esta plata?</label>
-  <select id="abd"><option value="">${s.rev?'Entra a capital':'Entra a capital con ganancias'}</option>${D.dp.filter(d=>dpDebe(d)>0).map(d=>`<option value="${d.id}" ${s.dest==d.id?'selected':''}>Pagar factura: ${esc(d.sup)}${d.concept?' · '+esc(d.concept):''} (debes ${money(dpDebe(d))})</option>`).join('')}</select>
+  <select id="abd"><option value="">${s.rev?'Entra a capital':'Entra a capital con ganancias'}</option>${D.dp.filter(d=>dpDebe(d)>0).map(d=>{const nm=esc(d.sup)+(d.concept?' · '+esc(d.concept):'')+' (debes '+money(dpDebe(d))+')';return `<option value="${d.id}" ${s.dest==d.id?'selected':''}>Pagar factura con todo el abono: ${nm}</option>`+(s.rev?'':`<option value="${d.id}:c" ${s.dest==d.id+':c'?'selected':''}>Pagar factura solo con el capital (la ganancia me la quedo): ${nm}</option><option value="${d.id}:g" ${s.dest==d.id+':g'?'selected':''}>Pagar factura solo con la ganancia: ${nm}</option>`)}).join('')}</select>
+  <label>Fecha del abono</label><input id="abf" type="date" value="${today()}">
   <div class="row" style="margin-top:8px"><input id="ab" type="number" min="0" inputmode="decimal" placeholder="Valor del abono"><button class="btn" onclick="aadd('${id}')">Abonar</button></div>
   ${fx?`<button class="btn s full" style="margin-top:12px" onclick="fixId='';sdet('${id}')">🔓 Listo, volver a bloquear</button>`:`<button class="btn s full" style="margin-top:12px" onclick="ask('Esto es solo para corregir errores. Si quitas un producto o un abono, el total y la deuda cambian. ¿Desbloquear?',()=>{fixId='${id}';sdet('${id}')},'Sí, desbloquear')">🔒 Corregir un error</button>`}
   <div class="row" style="margin-top:14px">
@@ -269,7 +275,8 @@ function iadd(id){
   if(!p)return alert('No existe ese código.');
   const q=Math.max(1,Math.floor(+($('#iq')?$('#iq').value:1)||1));
   if(p.stock<q)return alert('Solo hay '+p.stock+' en stock.');
-  const it={code:p.code,name:p.name,qty:q,price:s.rev?+(p.price*(1-s.rev.d/100)).toFixed(2):p.price,cost:p.cost,...(s.rev?{list:p.price}:{}),prev:deuda(s),date:today()};
+  const pd_=s.rev?Math.min(100,Math.max(0,+($('#idp')?$('#idp').value:s.rev.d)||0)):0;
+  const it={code:p.code,name:p.name,qty:q,price:s.rev?+(p.price*(1-pd_/100)).toFixed(2):p.price,cost:p.cost,...(s.rev?{list:p.price,d:pd_,...(pd_!=s.rev.d?{dc:1}:{})}:{}),prev:deuda(s),date:today()};
   p.stock-=q;s.items.push(it);it.after=deuda(s);save();sdet(id);render();showR(rcptAgregado(s,it));
 }
 function dadd(id){
@@ -280,7 +287,7 @@ function dadd(id){
 }
 function srev(id,v){
   const s=D.s.find(x=>x.id==id),d=Math.min(100,Math.max(0,+v||0));
-  const items=s.items.map(i=>i.code?{...i,list:i.list??i.price,price:+((i.list??i.price)*(1-d/100)).toFixed(2)}:i);
+  const items=s.items.map(i=>i.code&&!i.dc?{...i,list:i.list??i.price,d,price:+((i.list??i.price)*(1-d/100)).toFixed(2)}:i);
   const nt=items.reduce((a,i)=>a+i.price*(i.qty||1),0);
   if(nt<pagado(s)){alert('Con ese descuento el total ('+money(nt)+') quedaría por debajo de lo abonado ('+money(pagado(s))+'). Corrige un abono primero.');sdet(id);return}
   s.rev.d=d;s.items=items;save();sdet(id);render();
@@ -297,19 +304,31 @@ function aadd(id){
   const s=D.s.find(x=>x.id==id),a=+$('#ab').value;
   if(!(a>0))return;
   if(a>saldo(s))return alert('El abono supera el saldo.');
+  const iso=($('#abf')&&$('#abf').value)||today(),dstr=new Date(iso+'T00:00').toLocaleDateString('es-CO');
   const dest=$('#abd')?$('#abd').value:'';let fac,split=0;
   s.dest=dest;
   if(dest){
-    const d=D.dp.find(x=>x.id==dest);if(!d)return;
-    const pay=Math.min(a,dpDebe(d));
+    const [did,mode]=dest.split(':'),onlyG=mode=='g',onlyC=mode=='c';
+    const d=D.dp.find(x=>x.id==did);if(!d)return;
+    let base=a;
+    if(onlyG){
+      const tot=total(s),cst=s.items.reduce((q,i)=>q+(i.cost??(D.p.find(p=>p.code==i.code)||{}).cost??0)*(i.qty||1),0);
+      base=tot>0?+(a*(1-cst/tot)).toFixed(2):0;
+      if(!(base>0))return alert('En este separado no hay ganancia para mandar a la factura.');
+    }else if(onlyC){
+      const tot=total(s),cst=s.items.reduce((q,i)=>q+(i.cost??(D.p.find(p=>p.code==i.code)||{}).cost??0)*(i.qty||1),0);
+      base=tot>0?+(a*cst/tot).toFixed(2):0;
+      if(!(base>0))return alert('En este separado no hay capital de producto para mandar a la factura.');
+    }
+    const pay=Math.min(base,dpDebe(d));
     if(!(pay>0))return alert('Esa factura ya está pagada.');
     const pid=uid();
-    d.pays.push({id:pid,d:new Date().toLocaleDateString('es-CO'),iso:today(),a:pay,from:s.name});
-    D.g.push({id:uid(),date:today(),concept:'Pago a '+d.sup+' (abono de '+s.name+')',amount:pay,kind:'compra',sup:d.sup,pid});
-    fac={dp:d.id,pid,amt:pay};split=a-pay;
+    d.pays.push({id:pid,d:dstr,iso,a:pay,from:s.name});
+    D.g.push({id:uid(),date:iso,concept:'Pago a '+d.sup+' (abono de '+s.name+')',amount:pay,kind:'compra',sup:d.sup,pid});
+    fac={dp:d.id,pid,amt:pay,...(onlyG?{g:1}:{}),...(onlyC?{c:1}:{})};split=a-pay;
   }
-  s.pays.push({d:new Date().toLocaleDateString('es-CO'),iso:today(),a,...(fac?{fac}:{})});save();sdet(id);render();showR(rcptAbono(s,s.pays.length-1));
-  if(fac)alert('De este abono, '+money(fac.amt)+' fueron a pagar la factura'+(split>0?' (quedó pagada) y los otros '+money(split)+' entraron a capital.':'.'));
+  s.pays.push({d:dstr,iso,a,...(fac?{fac}:{})});save();sdet(id);render();showR(rcptAbono(s,s.pays.length-1));
+  if(fac)alert(fac.c?'De este abono, '+money(fac.amt)+' (el capital del producto) fueron a pagar la factura y los otros '+money(split)+' son tu ganancia.':fac.g?'De este abono, '+money(fac.amt)+' (la ganancia) fueron a pagar la factura y los otros '+money(split)+' quedaron como capital.':'De este abono, '+money(fac.amt)+' fueron a pagar la factura'+(split>0?' (quedó pagada) y los otros '+money(split)+' entraron a capital.':'.'));
 }
 function sdone(id){
   const s=D.s.find(x=>x.id==id);
@@ -360,7 +379,7 @@ function sell(){
   const t=cart.reduce((a,i)=>a+cp(i)*i.qty,0);
   const hoy=movHoy();
   return `<h3 style="margin-top:0">Registrar venta</h3>
-  <div class="row"><input id="vc" list="pc" placeholder="Código o nombre del producto" onkeydown="if(event.key=='Enter')cadd()">${dl('pc')}
+  <div class="row"><input id="vc" list="pc" placeholder="Código o nombre del producto" onkeydown="if(event.key=='Enter')cadd()"><input id="vq" type="number" min="1" inputmode="numeric" value="1" style="width:64px;flex:none" title="Cantidad">${dl('pc')}
   <button class="btn s" onclick="scan(c=>{$('#vc').value=c;cadd()})">📷</button><button class="btn" onclick="cadd()">+</button></div>
   ${cart.map((i,n)=>`<div class="li"><span>${esc(i.name)}<br><small>${i.desc?`<s>${money(i.price)}</s> `:''}${money(cp(i))} c/u</small>
    <span style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:13px;color:var(--m)">Descuento <input type="number" min="0" max="100" inputmode="decimal" placeholder="0" value="${i.desc||''}" style="width:70px;padding:6px 8px" onchange="cdesc(${n},this.value)"> %</span></span>
@@ -391,8 +410,9 @@ function cadd(){
   if(!p){const r=D.p.filter(x=>x.name.toLowerCase().includes(c));if(r.length==1)p=r[0]}
   if(!p)return alert('Producto no encontrado (escribe el código completo).');
   const l=cart.find(i=>i.code==p.code);
-  if((l?l.qty:0)+1>p.stock)return alert('No hay stock suficiente.');
-  l?l.qty++:cart.push({code:p.code,name:p.name,price:p.price,cost:p.cost,qty:1});
+  const q=Math.max(1,Math.floor(+($('#vq')?$('#vq').value:1)||1));
+  if((l?l.qty:0)+q>p.stock)return alert('No hay stock suficiente (hay '+p.stock+').');
+  l?l.qty+=q:cart.push({code:p.code,name:p.name,price:p.price,cost:p.cost,qty:q});
   render();
 }
 function cq(n,d){const i=cart[n],p=D.p.find(x=>x.code==i.code);
@@ -434,12 +454,13 @@ function csave(){
 let sub='',per='mes';
 function mas(){
   if(!sub)return `<h3 style="margin-top:0">Más opciones</h3><div class="cats" style="grid-template-columns:repeat(2,1fr)">
-  ${[['k','🛍️','Catálogo para clientes'],['dp','💳','Deudas por pagar'],['c','👥','Clientes'],['pr','🚚','Proveedores'],['g','💸','Gastos'],['i','📊','Informe'],['b','💾','Copia de seguridad'],['a','👤','Cuenta']].map(([k,e,n])=>`<div class="cat" onclick="sub='${k}';render()"><i>${e}</i>${n}</div>`).join('')}</div>`;
+  ${[['k','🛍️','Catálogo para clientes'],['dp','💳','Deudas por pagar'],['c','👥','Clientes'],['pr','🚚','Proveedores'],['g','💸','Gastos'],['i','📊','Informe'],['b','💾','Copia de seguridad'],['a','👤','Cuenta']].map(([k,e,n])=>`<div class="cat" onclick="sub='${k}';pq='';render()"><i>${e}</i>${n}</div>`).join('')}</div>`;
   return `<button class="back" onclick="sub='';render()">← Volver</button>`+(sub=='c'?vPeople('c','Clientes'):sub=='pr'?vPeople('pr','Proveedores'):sub=='g'?vGastos():sub=='b'?vBackup():sub=='a'?vCuenta():sub=='k'?vCatCli():sub=='dp'?vDeudas():vInforme());
 }
 function vPeople(k,title){
   return `<div class="row" style="justify-content:space-between"><h3 style="margin:0">${title}</h3><button class="btn" onclick="pep('${k}')">+ Nuevo</button></div>
-  ${D[k].map(c=>{
+  <div class="row" style="margin-top:10px"><input id="pqi" placeholder="Buscar..." value="${esc(pq)}" onkeydown="if(event.key=='Enter'){pq=this.value;render()}"><button class="btn" onclick="pq=$('#pqi').value;render()">🔍</button></div>
+  ${D[k].filter(c=>!pq.trim()||(c.name+' '+(c.phone||'')).toLowerCase().includes(pq.trim().toLowerCase())).map(c=>{
     let ex;
     if(k=='c'){const t=D.v.filter(v=>v.cust==c.name&&!(v.method=='Separado'&&v.pays)).reduce((a,v)=>a+vtot(v),0)+D.v.filter(v=>v.cust==c.name&&v.method=='Separado'&&v.pays).reduce((a,v)=>a+v.pays.reduce((b,x)=>b+x.a,0),0)+D.s.filter(s=>s.name==c.name).reduce((a,s)=>a+pagado(s),0),d=D.s.filter(s=>s.name==c.name).reduce((a,s)=>a+deuda(s),0);
       ex=`Compró ${money(t)}${d?` · <span class="low">Debe ${money(d)}</span>`:''}`}
@@ -487,8 +508,8 @@ function vInforme(){
   <div class="st"><small>Ganancia neta</small><b style="color:${r.neta>=0?'var(--ok)':'var(--er)'}">${money(r.neta)}</b></div>
   <div class="st"><small>Por cobrar (separados)</small><b>${money(cob)}</b></div>
   <div class="st"><small>Por pagar (proveedores)</small><b>${money(D.dp.reduce((a,d)=>a+dpDebe(d),0))}</b></div>
-  <div class="st"><small>Capital de revendedoras</small><b>${money(r.cap)}</b></div></div>
-  <div class="calc">Los abonos de los separados cuentan como venta el día que los recibes. Lo que pagan las revendedoras cuenta como venta, pero todo es capital, sin ganancia. Ganancia neta = vendido − costo de lo vendido − gastos. Las compras de mercancía ya quedan reflejadas en el costo de lo vendido, por eso no se restan otra vez.</div>`;
+  <div class="st"><small>Capital de revendedores</small><b>${money(r.cap)}</b></div></div>
+  <div class="calc">Los abonos de los separados cuentan como venta el día que los recibes. Lo que pagan los revendedores cuenta como venta, pero todo es capital, sin ganancia. Ganancia neta = vendido − costo de lo vendido − gastos. Las compras de mercancía ya quedan reflejadas en el costo de lo vendido, por eso no se restan otra vez.</div>`;
 }
 
 /* ---------- RECORDATORIOS DE COBRO ---------- */
@@ -779,6 +800,7 @@ function ddet(id){
   <div class="calc">Total: <b>${money(dpTotal(d))}</b> · Pagado: <b>${money(dpPaid(d))}</b><br>${dpSaldo(d)<0?'A tu favor':'Debes'}: <b style="color:${dpSaldo(d)>0?'var(--er)':'var(--ok)'}">${money(Math.abs(dpSaldo(d)))}</b></div>
   <b style="display:block;margin-top:12px">Pagos al proveedor</b>
   ${d.pays.map((x,n)=>`<div class="li"><span>${fmt(pdate(x))}${x.from?' <small style="color:var(--pd)">· abono de '+esc(x.from)+'</small>':''}</span><span>${money(x.a)} <button onclick="dpdel('${id}',${n})">×</button></span></div>`).join('')||'<small>Sin pagos</small>'}
+  <label>Fecha del pago</label><input id="dpf" type="date" value="${today()}">
   <div class="row" style="margin-top:8px"><input id="dpa" type="number" min="0" inputmode="decimal" placeholder="Valor del pago"><button class="btn" onclick="dpay('${id}')">Pagar</button></div>
   <div class="row" style="margin-top:14px"><button class="btn d" onclick="ddelete('${id}')">🗑 Quitar</button><button class="btn s full" onclick="$('#m').close()">Cerrar</button></div>`;
   if(!$('#m').open)$('#m').showModal();
@@ -795,9 +817,9 @@ function dpay(id){
   const d=D.dp.find(x=>x.id==id),a=+$('#dpa').value;
   if(!(a>0))return;
   if(a>dpDebe(d))return alert('El pago supera lo que debes ('+money(dpDebe(d))+').');
-  const pid=uid();
-  d.pays.push({id:pid,d:new Date().toLocaleDateString('es-CO'),iso:today(),a});
-  D.g.push({id:uid(),date:today(),concept:'Pago a '+d.sup,amount:a,kind:'compra',sup:d.sup,pid});
+  const pid=uid(),iso=($('#dpf')&&$('#dpf').value)||today();
+  d.pays.push({id:pid,d:new Date(iso+'T00:00').toLocaleDateString('es-CO'),iso,a});
+  D.g.push({id:uid(),date:iso,concept:'Pago a '+d.sup,amount:a,kind:'compra',sup:d.sup,pid});
   save();ddet(id);render();
 }
 function dpdel(id,n){
@@ -832,6 +854,7 @@ function stopScan(){
   clearInterval(timer);if(stream)stream.getTracks().forEach(t=>t.stop());
   $('#sc').style.display='none';
 }
+$('#m').addEventListener('close',()=>$('#m').classList.remove('full'));
 render();
 initCloud();
 </script>
